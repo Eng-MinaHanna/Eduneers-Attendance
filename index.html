@@ -5,22 +5,55 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>حضور Eduneers</title>
 <link rel="stylesheet" href="styles.css">
+<script src="https://unpkg.com/html5-qrcode"></script>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
 <script src="config.js"></script>
 </head>
-<body>
+<body class="dark-mode">
+<div class="circuit-bg"></div>
 <header class="topbar">
-  <div class="brand"><div class="logo">✅</div>
-    <div><h1>حضور Eduneers</h1><p>تسجيل حضور الطلاب حسب الجروب</p></div>
+  <div class="brand"><div class="logo">⚡</div>
+    <div><h1>Eduneers <span id="welcomeName"></span></h1><p>منصة الحضور والدرجات</p></div>
   </div>
   <div class="top-actions">
+    <select id="groupSelect" hidden></select>
+    <span id="groupBadge" class="nav-badge" hidden></span>
+    <span id="roleBadge" class="nav-badge" hidden></span>
     <span id="userEmail" class="user-email" hidden></span>
+    <button id="menuBtn" class="btn ghost" type="button">☰</button>
     <button id="logoutBtn" class="btn ghost" type="button" hidden>خروج</button>
   </div>
 </header>
+
+<div id="sidebarOverlay" class="sidebar-overlay" hidden></div>
+<aside id="sidebar" class="sidebar" hidden>
+  <button id="sidebarClose" class="close-btn" type="button">×</button>
+  <div class="side-head">
+    <div class="side-title">Eduneers System</div>
+    <div id="sideRole" class="side-role"></div>
+  </div>
+  <div class="side-section" style="--sec:#00d2ff">
+    <div class="side-section-title">📷 قسم الحضور</div>
+    <a href="#" data-view="scanner"><span>📷</span> مسح الـ QR</a>
+    <a href="#" data-view="manual"><span>✍️</span> التسجيل اليدوي السريع</a>
+    <a href="#" data-view="batch"><span>📋</span> تسجيل حضور شامل</a>
+    <a href="#" data-view="dashboard"><span>📊</span> لوحة الحضور</a>
+  </div>
+  <div class="side-section" style="--sec:#c084fc">
+    <div class="side-section-title">🎯 قسم الدرجات والتقييم</div>
+    <a href="https://eng-minahanna.github.io/Eduneers-Grades/" target="_blank" rel="noopener"><span>📊</span> لوحة درجات الطلاب</a>
+    <a href="https://eng-minahanna.github.io/Eduneers-Grades/" target="_blank" rel="noopener"><span>🏆</span> المتميزين والمتابعة</a>
+  </div>
+  <div class="side-section" style="--sec:#f5b041">
+    <div class="side-section-title">⚙️ الإدارة العليا</div>
+    <a href="https://eng-minahanna.github.io/Eduneers-Owner/" target="_blank" rel="noopener"><span>👑</span> داشبورد المالك</a>
+    <a href="https://eng-minahanna.github.io/Eduneers-Owner/" target="_blank" rel="noopener"><span>👥</span> إدارة المستخدمين والجروبات</a>
+  </div>
+</aside>
+
 <main>
   <section id="loginView" class="card center">
-    <div class="big">✅</div>
+    <div class="big">⚡</div>
     <h2>أهلاً بيك</h2>
     <p class="hint">سجّل دخول بحساب جوجل المسجل في المنظومة، وهتلاقي جروبك جاهز لتسجيل الحضور.</p>
     <div id="googleBtn" class="google-btn"></div>
@@ -28,32 +61,70 @@
   </section>
 
   <section id="appView" hidden>
-    <div class="card">
-      <div class="head-row">
-        <h2 id="groupTitle">الجروب</h2>
-        <select id="groupSelect" hidden></select>
-      </div>
-      <p class="hint">اختار التاسك، واكتب رقم الطالب بس، ودوس حاضر. الحضور بيترحل لشيت الجروب على طول.</p>
+    <div class="tabs-container">
+      <button class="tab-item active" data-view="scanner" type="button"><span>📷</span> كاميرا</button>
+      <button class="tab-item" data-view="manual" type="button"><span>✍️</span> يدوي</button>
+      <button class="tab-item" data-view="batch" type="button"><span>📋</span> شامل</button>
+      <button class="tab-item" data-view="dashboard" type="button"><span>📊</span> متابعة</button>
+    </div>
+
+    <div class="card lecture-card">
+      <label class="num-label" for="taskSelect">رقم المحاضرة المستهدفة</label>
+      <select id="taskSelect"></select>
       <div id="taskChips" class="chips"></div>
     </div>
-    <div class="card center">
-      <label class="num-label" for="studentNumber">رقم الطالب</label>
-      <input id="studentNumber" type="number" min="1" inputmode="numeric" placeholder="مثال: 1 أو 20">
-      <div class="actions">
-        <button id="presentBtn" class="btn primary big-btn" type="button">✅ حاضر</button>
-        <button id="absentBtn" class="btn big-btn" type="button">❌ غائب</button>
+
+    <div id="view-scanner" class="view-section">
+      <div class="card center narrow">
+        <h2 class="view-title">المسح الضوئي للحضور</h2>
+        <button id="startCamBtn" class="btn primary big-btn" type="button">🎥 تفعيل المسح الذكي</button>
+        <label class="continuous">
+          <input type="checkbox" id="continuousScan">
+          🔄 وضع المسح المستمر (بدون إيقاف الكاميرا)
+        </label>
+        <div id="reader" hidden></div>
+        <button id="stopCamBtn" class="btn danger big-btn" type="button" hidden>إيقاف الكاميرا</button>
+        <p id="scanStatus" class="hint" hidden></p>
       </div>
-      <p id="markStatus" class="hint" hidden></p>
     </div>
-    <div class="dash-top">
-      <div class="card">
-        <h2 class="dash-title">نظرة عامة على الجلسة</h2>
-        <div id="kpiGrid" class="kpi-grid"></div>
-        <div id="sessionBar"></div>
+
+    <div id="view-manual" class="view-section" hidden>
+      <div class="card center narrow">
+        <h2 class="view-title">التسجيل اليدوي السريع</h2>
+        <p class="hint">أدخل <b>رقم الطالب</b> بس، والحضور والـAttitude يترحلوا لجروبك على طول.</p>
+        <label class="num-label" for="studentNumber">رقم الطالب</label>
+        <input id="studentNumber" type="number" min="1" inputmode="numeric" placeholder="مثال: 1 أو 20">
+        <div class="actions">
+          <button id="presentBtn" class="btn primary big-btn" type="button">✅ حاضر</button>
+          <button id="absentBtn" class="btn big-btn" type="button">❌ غائب</button>
+        </div>
+        <p id="markStatus" class="hint" hidden></p>
       </div>
-      <div class="card">
-        <h2 class="dash-title">اللي اتسجل في الجلسة دي</h2>
-        <div id="logList"><p class="hint">لسه ما سجلتش حد.</p></div>
+    </div>
+
+    <div id="view-batch" class="view-section" hidden>
+      <div class="card narrow">
+        <h2 class="view-title">تسجيل حضور شامل</h2>
+        <p class="hint">اكتب أرقام الطلاب الحاضرين، رقم في كل سطر أو مفصولين بمسافة، وهنسجلهم كلهم مرة واحدة.</p>
+        <textarea id="batchNumbers" rows="8" placeholder="1&#10;2&#10;5&#10;20"></textarea>
+        <div class="actions">
+          <button id="batchPresentBtn" class="btn primary big-btn" type="button">✅ تسجيل الكل حاضر</button>
+        </div>
+        <p id="batchStatus" class="hint" hidden></p>
+      </div>
+    </div>
+
+    <div id="view-dashboard" class="view-section" hidden>
+      <div class="dash-top">
+        <div class="card">
+          <h2 class="dash-title">نظرة عامة على الجلسة</h2>
+          <div id="kpiGrid" class="kpi-grid"></div>
+          <div id="sessionBar"></div>
+        </div>
+        <div class="card">
+          <h2 class="dash-title">اللي اتسجل في الجلسة دي</h2>
+          <div id="logList"><p class="hint">لسه ما سجلتش حد.</p></div>
+        </div>
       </div>
     </div>
   </section>

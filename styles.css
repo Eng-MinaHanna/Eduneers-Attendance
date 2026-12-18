@@ -48,3 +48,52 @@ main{max-width:1680px}
 .stacked-bar{display:flex;height:16px;border-radius:999px;overflow:hidden;direction:ltr;margin:14px 0}
 .level-legend{display:grid;grid-template-columns:1fr 1fr;gap:10px;font-weight:700}
 .level-legend i{display:inline-block;width:12px;height:12px;border-radius:50%;margin-inline-end:8px}
+/* هوية المنصة الكهربائية الداكنة */
+body.dark-mode{background:#070b16;color:#e8eefc}
+.circuit-bg{position:fixed;inset:0;pointer-events:none;opacity:.35;
+  background:
+    radial-gradient(600px 300px at 85% -5%,rgba(0,210,255,.22),transparent 60%),
+    radial-gradient(700px 380px at 5% 0%,rgba(192,132,252,.20),transparent 60%),
+    radial-gradient(500px 300px at 50% 110%,rgba(245,176,65,.12),transparent 60%)}
+main{position:relative}
+body.dark-mode .card{background:rgba(15,23,42,.88);border-color:rgba(0,210,255,.16);color:#e8eefc}
+body.dark-mode .hint{color:#94a3b8}
+body.dark-mode select,body.dark-mode textarea,body.dark-mode #studentNumber{
+  background:#0b1224;color:#e8eefc;border-color:rgba(0,210,255,.3)}
+.nav-badge{background:rgba(192,132,252,.16);border:1px solid rgba(192,132,252,.45);
+  color:#d8b4fe;border-radius:999px;padding:6px 14px;font-weight:800;font-size:13px}
+.tabs-container{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:16px}
+.tab-item{flex:1;min-width:130px;font-family:inherit;font-weight:800;font-size:16px;
+  background:rgba(15,23,42,.88);color:#e8eefc;border:1px solid rgba(0,210,255,.2);
+  border-radius:16px;padding:14px;cursor:pointer}
+.tab-item.active{background:linear-gradient(135deg,#0891b2,#7c3aed);border-color:transparent;color:#fff}
+.lecture-card{text-align:center}
+.lecture-card select{max-width:320px;width:100%;text-align:center;font-size:17px}
+.lecture-card .chips{justify-content:center}
+body.dark-mode .chip{background:#0b1224;color:#e8eefc;border-color:rgba(0,210,255,.25)}
+body.dark-mode .chip.active{background:linear-gradient(135deg,#0891b2,#7c3aed);color:#fff}
+.view-title{color:#00d2ff;font-size:24px;margin:0 0 16px}
+.narrow{max-width:640px;margin-inline:auto}
+.continuous{display:flex;align-items:center;justify-content:center;gap:8px;margin:16px 0;
+  background:rgba(255,255,255,.04);padding:12px;border-radius:12px;border:1px solid rgba(255,255,255,.1);
+  font-weight:700;cursor:pointer}
+.continuous input{width:18px;height:18px;accent-color:#00d2ff}
+#reader{border:3px dashed #f5b041;border-radius:20px;overflow:hidden;margin-top:15px}
+.btn.danger{background:#dc2626;color:#fff;border-color:transparent;margin-top:15px}
+#batchNumbers{width:100%;font-family:inherit;font-size:18px;border-radius:14px;padding:14px}
+.sidebar{position:fixed;top:0;inset-inline-start:0;width:min(330px,88vw);height:100dvh;z-index:60;
+  background:#0a1122;border-inline-end:1px solid rgba(0,210,255,.25);overflow:auto;padding-bottom:24px;
+  box-shadow:0 0 40px rgba(0,0,0,.5)}
+.sidebar-overlay{position:fixed;inset:0;background:rgba(0,0,0,.55);z-index:55}
+.close-btn{position:absolute;top:10px;inset-inline-end:14px;background:none;border:none;
+  color:#e8eefc;font-size:28px;cursor:pointer}
+.side-head{padding:22px;text-align:center;border-bottom:1px solid rgba(255,255,255,.07)}
+.side-title{font-weight:900;color:#00d2ff;font-size:21px}
+.side-role{margin-top:8px;font-size:11px;text-transform:uppercase;background:rgba(255,255,255,.1);
+  display:inline-block;padding:4px 12px;border-radius:8px;color:#e8eefc}
+.side-section{margin:15px;border-radius:12px;border:1px solid color-mix(in srgb,var(--sec) 30%,transparent);overflow:hidden}
+.side-section-title{background:color-mix(in srgb,var(--sec) 12%,transparent);padding:9px 15px;
+  font-weight:900;color:var(--sec);font-size:13px}
+.side-section a{display:flex;gap:10px;padding:11px 15px;text-decoration:none;color:#e8eefc;
+  font-size:14px;font-weight:600;border-inline-start:3px solid transparent}
+.side-section a:hover{background:rgba(192,132,252,.1);border-inline-start-color:#00d2ff}

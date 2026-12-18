@@ -39,7 +39,17 @@ function renderTasks() {
     b.onclick = () => { currentTask = t; renderTasks(); $('studentNumber').focus(); };
     box.appendChild(b);
   }
-  $('groupTitle').textContent = currentGroup ? 'Group ' + currentGroup.letter : 'الجروب';
+  const taskSelect = $('taskSelect');
+  taskSelect.innerHTML = Array.from({ length: 17 }, (_, i) => i + 1).map((t) =>
+    `<option value="${t}" ${currentTask === t ? 'selected' : ''}>Task ${t}${
+      cancelledTasks.includes(t) ? ' 🚫 ملغي' : onlineTasks.includes(t) ? ' 🌐 أونلاين' : ''}</option>`).join('');
+  const gb = $('groupBadge'), rb = $('roleBadge');
+  gb.hidden = !currentGroup;
+  gb.textContent = currentGroup ? 'Group ' + currentGroup.letter : '';
+  rb.hidden = !me;
+  rb.textContent = me ? me.role : '';
+  $('sideRole').textContent = me ? me.role + (currentGroup ? ' · Group ' + currentGroup.letter : '') : '';
+  $('welcomeName').textContent = me ? '— ' + me.name : '';
   const sel = $('groupSelect');
   sel.hidden = !(me && ['Owner', 'CO-Founder', 'Team Manager', 'Cadre Manager'].includes(me.role));
   if (!sel.hidden) {
@@ -47,6 +57,7 @@ function renderTasks() {
       `<option value="${g.letter}" ${currentGroup && g.letter === currentGroup.letter ? 'selected' : ''}>Group ${g.letter}${g.sheetId ? '' : ' (من غير شيت)'}</option>`).join('');
   }
 }
+$('taskSelect').onchange = () => { currentTask = Number($('taskSelect').value); renderTasks(); };
 $('groupSelect').onchange = () => {
   currentGroup = groups.find((g) => g.letter === $('groupSelect').value) || null;
   saveCache(); renderTasks();
@@ -79,9 +90,9 @@ function renderLog() {
     : '<p class="hint">لسه ما سجلتش حد.</p>';
 }
 
-async function mark(present) {
-  const status = $('markStatus');
-  const number = $('studentNumber').value.trim();
+async function mark(present, givenNumber, statusEl) {
+  const status = statusEl || $('markStatus');
+  const number = givenNumber != null ? String(givenNumber).trim() : $('studentNumber').value.trim();
   status.hidden = false;
   if (!number) { status.textContent = '❗ اكتب رقم الطالب الأول.'; return; }
   status.textContent = '⏳ بنسجل…';
@@ -93,10 +104,11 @@ async function mark(present) {
     log.unshift(out);
     renderLog();
     status.textContent = (present ? '✅ اتسجل حاضر + Attitude 5: ' : '❌ اتسجل غائب + Attitude 0: ') + out.name + ' (' + out.code + ')';
-    $('studentNumber').value = '';
-    $('studentNumber').focus();
+    if (givenNumber == null) { $('studentNumber').value = ''; $('studentNumber').focus(); }
+    return out;
   } catch (e) {
     status.textContent = '❗ ' + e.message;
+    return null;
   }
 }
 $('presentBtn').onclick = () => mark(true);
@@ -104,6 +116,77 @@ $('absentBtn').onclick = () => mark(false);
 $('studentNumber').addEventListener('keydown', (e) => {
   if (e.key === 'Enter') mark(true);
 });
+
+function switchView(view) {
+  document.querySelectorAll('.view-section').forEach((el) => {
+    el.hidden = el.id !== 'view-' + view;
+  });
+  document.querySelectorAll('.tab-item').forEach((el) => {
+    el.classList.toggle('active', el.dataset.view === view);
+  });
+  $('sidebar').hidden = true;
+  $('sidebarOverlay').hidden = true;
+  if (view !== 'scanner') stopScanner();
+}
+document.querySelectorAll('[data-view]').forEach((el) => {
+  el.addEventListener('click', (e) => { e.preventDefault(); switchView(el.dataset.view); });
+});
+$('menuBtn').onclick = () => { $('sidebar').hidden = false; $('sidebarOverlay').hidden = false; };
+$('sidebarClose').onclick = () => { $('sidebar').hidden = true; $('sidebarOverlay').hidden = true; };
+$('sidebarOverlay').onclick = () => { $('sidebar').hidden = true; $('sidebarOverlay').hidden = true; };
+
+let scanner = null, lastScan = '';
+async function stopScanner() {
+  if (!scanner) return;
+  try { await scanner.stop(); } catch (e) { /* واقفة أصلاً */ }
+  scanner = null;
+  $('reader').hidden = true;
+  $('stopCamBtn').hidden = true;
+  $('startCamBtn').hidden = false;
+}
+$('startCamBtn').onclick = async () => {
+  const status = $('scanStatus');
+  status.hidden = false;
+  if (!window.Html5Qrcode) { status.textContent = '❗ مكتبة المسح ما حملتش، اتأكد من النت وحدّث الصفحة.'; return; }
+  try {
+    scanner = new Html5Qrcode('reader');
+    $('reader').hidden = false;
+    $('startCamBtn').hidden = true;
+    $('stopCamBtn').hidden = false;
+    status.textContent = '📷 وجّه الكاميرا على QR الطالب…';
+    await scanner.start({ facingMode: 'environment' }, { fps: 10, qrbox: 240 },
+      async (decoded) => {
+        if (decoded === lastScan) return;
+        lastScan = decoded;
+        const m = String(decoded).toUpperCase().match(/^[A-Z](\d+)EDUR\d+$/) ||
+          String(decoded).match(/^(\d+)$/);
+        if (!m) { status.textContent = '❗ الكود ده مش كود طالب: ' + decoded; return; }
+        const out = await mark(true, m[1], status);
+        if (!$('continuousScan').checked) await stopScanner();
+        else setTimeout(() => { lastScan = ''; }, 2000);
+        return out;
+      }, () => { /* مفيش كود في الفريم */ });
+  } catch (e) {
+    status.textContent = '❗ مش قادر أفتح الكاميرا: ' + e.message;
+    await stopScanner();
+  }
+};
+$('stopCamBtn').onclick = stopScanner;
+
+$('batchPresentBtn').onclick = async () => {
+  const status = $('batchStatus');
+  const numbers = $('batchNumbers').value.split(/[\s,،]+/).map((x) => x.trim()).filter(Boolean);
+  status.hidden = false;
+  if (!numbers.length) { status.textContent = '❗ اكتب أرقام الطلاب الأول.'; return; }
+  let done = 0;
+  for (const n of numbers) {
+    status.textContent = '⏳ بنسجل ' + (done + 1) + ' من ' + numbers.length + '…';
+    const out = await mark(true, n, status);
+    if (out) done++;
+  }
+  status.textContent = '✅ اتسجل ' + done + ' من ' + numbers.length + ' حاضر.';
+  if (done === numbers.length) $('batchNumbers').value = '';
+};
 
 function enterApp() {
   $('loginView').hidden = true;
