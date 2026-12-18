@@ -72,7 +72,7 @@ async function mark(present) {
     });
     log.unshift(out);
     renderLog();
-    status.textContent = (present ? '✅ اتسجل حاضر: ' : '❌ اتسجل غائب: ') + out.name + ' (' + out.code + ')';
+    status.textContent = (present ? '✅ اتسجل حاضر + Attitude 5: ' : '❌ اتسجل غائب + Attitude 0: ') + out.name + ' (' + out.code + ')';
     $('studentNumber').value = '';
     $('studentNumber').focus();
   } catch (e) {
