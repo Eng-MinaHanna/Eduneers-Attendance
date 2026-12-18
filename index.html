@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>حضور Eduneers</title>
+<link rel="stylesheet" href="styles.css">
+<script src="https://accounts.google.com/gsi/client" async defer></script>
+<script src="config.js"></script>
+</head>
+<body>
+<header class="topbar">
+  <div class="brand"><div class="logo">✅</div>
+    <div><h1>حضور Eduneers</h1><p>تسجيل حضور الطلاب حسب الجروب</p></div>
+  </div>
+  <div class="top-actions">
+    <span id="userEmail" class="user-email" hidden></span>
+    <button id="logoutBtn" class="btn ghost" type="button" hidden>خروج</button>
+  </div>
+</header>
+<main>
+  <section id="loginView" class="card center">
+    <div class="big">✅</div>
+    <h2>أهلاً بيك</h2>
+    <p class="hint">سجّل دخول بحساب جوجل المسجل في المنظومة، وهتلاقي جروبك جاهز لتسجيل الحضور.</p>
+    <div id="googleBtn" class="google-btn"></div>
+    <p id="loginError" class="error" hidden></p>
+  </section>
+
+  <section id="appView" hidden>
+    <div class="card">
+      <div class="head-row">
+        <h2 id="groupTitle">الجروب</h2>
+        <select id="groupSelect" hidden></select>
+      </div>
+      <p class="hint">اختار التاسك، واكتب رقم الطالب بس، ودوس حاضر. الحضور بيترحل لشيت الجروب على طول.</p>
+      <div id="taskChips" class="chips"></div>
+    </div>
+    <div class="card center">
+      <label class="num-label" for="studentNumber">رقم الطالب</label>
+      <input id="studentNumber" type="number" min="1" inputmode="numeric" placeholder="مثال: 1 أو 20">
+      <div class="actions">
+        <button id="presentBtn" class="btn primary big-btn" type="button">✅ حاضر</button>
+        <button id="absentBtn" class="btn big-btn" type="button">❌ غائب</button>
+      </div>
+      <p id="markStatus" class="hint" hidden></p>
+    </div>
+    <div class="card">
+      <h2>اللي اتسجل في الجلسة دي</h2>
+      <div id="logList"><p class="hint">لسه ما سجلتش حد.</p></div>
+    </div>
+  </section>
+</main>
+<script src="app.js"></script>
+</body>
+</html>

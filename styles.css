@@ -1,0 +1,34 @@
+*{box-sizing:border-box}
+body{margin:0;font-family:system-ui,"Segoe UI",Tahoma,Arial,sans-serif;background:#f4f6fb;color:#1c2333}
+.topbar{display:flex;justify-content:space-between;align-items:center;gap:16px;
+  padding:16px 28px;background:linear-gradient(135deg,#4f46e5,#7c3aed 55%,#0ea5a4);color:#fff}
+.brand{display:flex;align-items:center;gap:14px}
+.logo{font-size:30px;background:rgba(255,255,255,.18);border-radius:14px;padding:8px 12px}
+.topbar h1{margin:0;font-size:24px}.topbar p{margin:2px 0 0;opacity:.85}
+.top-actions{display:flex;align-items:center;gap:10px}
+.user-email{background:rgba(255,255,255,.18);padding:7px 14px;border-radius:999px;font-weight:700}
+main{max-width:860px;margin:0 auto;padding:24px 18px 60px}
+.card{background:#fff;border:1px solid #e3e8f2;border-radius:18px;padding:24px;margin-bottom:16px;
+  box-shadow:0 8px 24px rgba(28,35,51,.06)}
+.center{text-align:center}.big{font-size:52px}
+.hint{color:#667085;font-weight:600;line-height:1.8}
+.error{color:#dc2626;font-weight:800}
+.google-btn{display:flex;justify-content:center;margin:18px 0}
+.head-row{display:flex;align-items:center;gap:14px;justify-content:space-between}
+select{font-family:inherit;font-weight:800;padding:10px 14px;border-radius:12px;border:1px solid #e3e8f2}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:14px}
+.chip{font-family:inherit;font-weight:800;border:1px solid #e3e8f2;background:#f8fafc;
+  border-radius:999px;padding:9px 16px;cursor:pointer}
+.chip.active{background:linear-gradient(135deg,#4f46e5,#7c3aed);color:#fff;border-color:transparent}
+.chip.blocked{opacity:.55}
+.num-label{display:block;font-weight:800;font-size:18px;margin-bottom:12px}
+#studentNumber{width:min(320px,100%);font-size:34px;font-weight:800;text-align:center;
+  padding:14px;border:2px solid #e3e8f2;border-radius:16px;font-family:inherit}
+.actions{display:flex;gap:12px;justify-content:center;margin-top:18px;flex-wrap:wrap}
+.btn{font-family:inherit;font-weight:800;border:1px solid #e3e8f2;background:#fff;
+  border-radius:999px;padding:11px 22px;cursor:pointer}
+.btn.primary{background:linear-gradient(135deg,#4f46e5,#7c3aed);color:#fff;border-color:transparent}
+.btn.ghost{background:rgba(255,255,255,.16);color:#fff;border-color:transparent}
+.big-btn{font-size:19px;padding:14px 34px}
+.log-row{display:flex;gap:14px;align-items:center;padding:10px 0;border-bottom:1px solid #e3e8f2;font-weight:700}
+.log-row .code{color:#667085}
