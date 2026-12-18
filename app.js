@@ -51,6 +51,7 @@ async function backend(action, payload = {}, idToken = null) {
   try {
     const out = await backendRaw(action, payload, idToken);
     loadDone(label);
+    loadSheetStats();
     return out;
   } catch (e) {
     loadFail(label + ': ' + e.message);
@@ -117,24 +118,33 @@ function renderTasks() {
       `<option value="${g.letter}" ${currentGroup && g.letter === currentGroup.letter ? 'selected' : ''}>Group ${g.letter}${g.sheetId ? '' : ' (من غير شيت)'}</option>`).join('');
   }
 }
-$('taskSelect').onchange = () => { currentTask = Number($('taskSelect').value); renderTasks(); };
+$('taskSelect').onchange = () => { currentTask = Number($('taskSelect').value); renderTasks(); loadSheetStats(); };
 $('groupSelect').onchange = () => {
   currentGroup = groups.find((g) => g.letter === $('groupSelect').value) || null;
   saveCache(); renderTasks();
 };
 
+let sheetStats = null;
+async function loadSheetStats() {
+  if (!currentGroup) return;
+  try {
+    sheetStats = await backend('attendanceStats', { letter: currentGroup.letter, task: currentTask });
+  } catch (e) { sheetStats = null; }
+  renderLog();
+}
 function renderLog() {
-  const present = log.filter((x) => x.present).length;
-  const absent = log.length - present;
-  const pct = log.length ? Math.round(100 * present / log.length) : 0;
+  const present = sheetStats ? sheetStats.present : log.filter((x) => x.present).length;
+  const absent = sheetStats ? sheetStats.absent : log.length - present;
+  const recorded = sheetStats ? sheetStats.recorded : log.length;
+  const pct = recorded ? Math.round(100 * present / recorded) : 0;
   const kpi = (v, label, icon, cls) =>
     `<div class="kpi ${cls}"><span>${label}</span><b>${v}</b><i>${icon}</i></div>`;
   $('kpiGrid').innerHTML =
-    kpi(log.length, 'اتسجل في الجلسة', '👥', 'kpi-blue') +
+    kpi(recorded + (sheetStats ? ' / ' + sheetStats.total : ''), 'اتسجل حضوره في Task ' + currentTask, '👥', 'kpi-blue') +
     kpi(present, 'حاضر', '✅', 'kpi-green') +
     kpi(absent, 'غائب', '❌', 'kpi-pink') +
     kpi(pct + '%', 'نسبة الحضور', '📊', 'kpi-cyan');
-  $('sessionBar').innerHTML = log.length
+  $('sessionBar').innerHTML = recorded
     ? `<div class="stacked-bar">
          <div style="width:${pct}%;background:#16a34a"></div>
          <div style="width:${100 - pct}%;background:#ec4899"></div>
@@ -143,7 +153,7 @@ function renderLog() {
          <span><i style="background:#16a34a"></i>حاضر <b>${present}</b></span>
          <span><i style="background:#ec4899"></i>غائب <b>${absent}</b></span>
        </div>`
-    : '<p class="hint">ابدأ التسجيل وهتظهر النسب هنا.</p>';
+    : '<p class="hint">لسه مفيش حضور متسجل في التاسك ده في الشيت.</p>';
   $('logList').innerHTML = log.length ? log.map((x) =>
     `<div class="log-row"><span>${x.present ? '✅' : '❌'} ${x.name}</span>
      <span class="code" dir="ltr">${x.code}</span><span>Task ${x.task}</span></div>`).join('')
@@ -187,6 +197,7 @@ function switchView(view) {
   $('sidebar').hidden = true;
   $('sidebarOverlay').hidden = true;
   if (view !== 'scanner') stopScanner();
+  if (view === 'dashboard') loadSheetStats();
 }
 document.querySelectorAll('[data-view]').forEach((el) => {
   el.addEventListener('click', (e) => { e.preventDefault(); switchView(el.dataset.view); });
