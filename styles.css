@@ -32,3 +32,5 @@ select{font-family:inherit;font-weight:800;padding:10px 14px;border-radius:12px;
 .big-btn{font-size:19px;padding:14px 34px}
 .log-row{display:flex;gap:14px;align-items:center;padding:10px 0;border-bottom:1px solid #e3e8f2;font-weight:700}
 .log-row .code{color:#667085}
+
+[hidden]{display:none !important}
