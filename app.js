@@ -154,10 +154,16 @@ function renderLog() {
          <span><i style="background:#ec4899"></i>غائب <b>${absent}</b></span>
        </div>`
     : '<p class="hint">لسه مفيش حضور متسجل في التاسك ده في الشيت.</p>';
-  $('logList').innerHTML = log.length ? log.map((x) =>
-    `<div class="log-row"><span>${x.present ? '✅' : '❌'} ${x.name}</span>
-     <span class="code" dir="ltr">${x.code}</span><span>Task ${x.task}</span></div>`).join('')
-    : '<p class="hint">لسه ما سجلتش حد.</p>';
+  const sheetRows = sheetStats
+    ? sheetStats.students.filter((x) => x.attendance !== null).map((x) =>
+      `<div class="log-row"><span>${x.attendance > 0 ? '✅' : '❌'} ${x.name}</span>
+       <span class="code" dir="ltr">${x.code}</span><span>Task ${currentTask}</span></div>`).join('')
+    : '';
+  $('logList').innerHTML = sheetRows ||
+    (log.length ? log.map((x) =>
+      `<div class="log-row"><span>${x.present ? '✅' : '❌'} ${x.name}</span>
+       <span class="code" dir="ltr">${x.code}</span><span>Task ${x.task}</span></div>`).join('')
+      : '<p class="hint">لسه مفيش حضور متسجل في التاسك ده.</p>');
 }
 
 async function mark(present, givenNumber, statusEl) {
