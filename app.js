@@ -175,7 +175,12 @@ $('stopCamBtn').onclick = stopScanner;
 
 $('batchPresentBtn').onclick = async () => {
   const status = $('batchStatus');
-  const numbers = $('batchNumbers').value.split(/[\s,،]+/).map((x) => x.trim()).filter(Boolean);
+  const numbers = $('batchNumbers').value.split(/[\s,،]+/).map((x) => x.trim()).filter(Boolean)
+    .map((raw) => {
+      const m = raw.toUpperCase().match(/^(?:[A-Z])?(\d+)(?:EDUR\d*)?$/) ||
+        raw.toUpperCase().match(/^(?:[A-Z])?(\d+)ED(?:UR\d*)?$/);
+      return m ? m[1] : raw;
+    });
   status.hidden = false;
   if (!numbers.length) { status.textContent = '❗ اكتب أرقام الطلاب الأول.'; return; }
   let done = 0;
