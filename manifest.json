@@ -1,0 +1,16 @@
+{
+  "name": "حضور Eduneers",
+  "short_name": "Eduneers-Attendance",
+  "start_url": ".",
+  "display": "standalone",
+  "dir": "rtl",
+  "lang": "ar",
+  "background_color": "#070b16",
+  "theme_color": "#6d28d9",
+  "icons": [
+    {
+      "src": "https://eng-minahanna.github.io/Eduneers-Grades/favicon.ico",
+      "sizes": "any"
+    }
+  ]
+}
