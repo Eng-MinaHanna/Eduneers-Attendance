@@ -43,7 +43,7 @@ const LOAD_LABELS = {
   listNotifications: 'تحميل الإشعارات', markNotificationsRead: 'تأكيد الإشعارات',
   markAttendance: 'تسجيل الحضور والـAttitude', bulkSet: 'تطبيق الدرجة على الكل',
   bulkSetValues: 'حفظ درجات كل الطلاب', postAnnouncement: 'نشر الإعلان',
-  listAnnouncements: 'تحميل الإعلانات', logout: 'تسجيل الخروج',
+  listAnnouncements: 'تحميل الإعلانات', logout: 'تسجيل الخروج', attendanceStats: 'تحميل أرقام الحضور',
 };
 async function backend(action, payload = {}, idToken = null) {
   const label = LOAD_LABELS[action] || action;
@@ -51,7 +51,6 @@ async function backend(action, payload = {}, idToken = null) {
   try {
     const out = await backendRaw(action, payload, idToken);
     loadDone(label);
-    loadSheetStats();
     return out;
   } catch (e) {
     loadFail(label + ': ' + e.message);
@@ -128,7 +127,7 @@ let sheetStats = null;
 async function loadSheetStats() {
   if (!currentGroup) return;
   try {
-    sheetStats = await backend('attendanceStats', { letter: currentGroup.letter, task: currentTask });
+    sheetStats = await backendRaw('attendanceStats', { letter: currentGroup.letter, task: currentTask });
   } catch (e) { sheetStats = null; }
   renderLog();
 }
