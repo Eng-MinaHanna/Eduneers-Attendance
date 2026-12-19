@@ -193,6 +193,7 @@ $('studentNumber').addEventListener('keydown', (e) => {
 });
 
 function switchView(view) {
+  try { localStorage.setItem('eduneers_attendance_tab', view); } catch (e) {}
   document.querySelectorAll('.view-section').forEach((el) => {
     el.hidden = el.id !== 'view-' + view;
   });
@@ -207,6 +208,7 @@ function switchView(view) {
 document.querySelectorAll('[data-view]').forEach((el) => {
   el.addEventListener('click', (e) => { e.preventDefault(); switchView(el.dataset.view); });
 });
+setTimeout(() => { const v = localStorage.getItem('eduneers_attendance_tab'); if (v && v !== 'scanner') switchView(v); }, 800);
 $('menuBtn').onclick = () => { $('sidebar').hidden = false; $('sidebarOverlay').hidden = false; };
 $('sidebarClose').onclick = () => { $('sidebar').hidden = true; $('sidebarOverlay').hidden = true; };
 $('sidebarOverlay').onclick = () => { $('sidebar').hidden = true; $('sidebarOverlay').hidden = true; };
