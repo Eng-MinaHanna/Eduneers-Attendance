@@ -61,7 +61,7 @@ async function backend(action, payload = {}, idToken = null) {
 'use strict';
 const CFG = window.EDUNEERS_GRADES_CONFIG;
 const $ = (id) => document.getElementById(id);
-const SESSION_KEY = 'eduneers_attendance_session';
+const SESSION_KEY = 'eduneers_shared_session';
 const CACHE_KEY = 'eduneers_attendance_cache';
 let me = null, sessionToken = null, currentGroup = null, groups = [];
 let onlineTasks = [], cancelledTasks = [], currentTask = 1;
@@ -353,3 +353,12 @@ initAuth();
   new MutationObserver(sync).observe(document.body, { attributes: true, attributeFilter: ['class'] });
   new MutationObserver(sync).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
 })();
+
+/* تزامن فوري للدخول والخروج بين المواقع التلاتة */
+window.addEventListener('storage', (e) => {
+  if (e.key !== 'eduneers_shared_session') return;
+  const mine = localStorage.getItem('eduneers_shared_session');
+  if ((e.newValue || null) !== (mine || null)) location.reload();
+  else location.reload();
+});
+/* eduneers_shared_session_sync */
