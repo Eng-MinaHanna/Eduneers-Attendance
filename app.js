@@ -98,17 +98,6 @@ function saveCache() {
 }
 
 function renderTasks() {
-  const box = $('taskChips'); box.innerHTML = '';
-  for (let t = 1; t <= 17; t++) {
-    const b = document.createElement('button');
-    b.type = 'button';
-    const blocked = onlineTasks.includes(t) || cancelledTasks.includes(t);
-    b.className = 'chip' + (currentTask === t ? ' active' : '') + (blocked ? ' blocked' : '');
-    b.textContent = 'Task ' + t + (cancelledTasks.includes(t) ? ' 🚫 ملغي'
-      : onlineTasks.includes(t) ? ' 🌐 أونلاين' : '');
-    b.onclick = () => { currentTask = t; renderTasks(); $('studentNumber').focus(); };
-    box.appendChild(b);
-  }
   const taskSelect = $('taskSelect');
   taskSelect.innerHTML = Array.from({ length: 17 }, (_, i) => i + 1).map((t) =>
     `<option value="${t}" ${currentTask === t ? 'selected' : ''}>Task ${t}${
