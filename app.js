@@ -1,11 +1,14 @@
 /* ترحيل جلسة قديمة للمفتاح المشترك */
 try {
+  const olds = ['eduneers_grades_session','eduneers_attendance_session','eduneers_session_token'];
   if (!localStorage.getItem('eduneers_shared_session')) {
-    for (const k of ['eduneers_grades_session','eduneers_attendance_session','eduneers_session_token']) {
+    for (const k of olds) {
       const v = localStorage.getItem(k);
       if (v) { localStorage.setItem('eduneers_shared_session', v); break; }
     }
   }
+  // مسح المفاتيح القديمة دايماً عشان ما ترجّعش جلسة بعد تسجيل الخروج
+  for (const k of olds) localStorage.removeItem(k);
 } catch (e) {}
 /* eduneers_session_migrate */
 
@@ -87,7 +90,7 @@ async function backendRaw(action, payload = {}, idToken = null) {
     body: JSON.stringify(body),
   });
   const out = await res.json();
-  if (!out.ok) throw new Error(out.message || 'حصل خطأ، جرّب تاني.');
+  if (!out.ok) { const err = new Error(out.message || 'حصل خطأ، جرّب تاني.'); err.code = out.error; throw err; }
   return out;
 }
 
@@ -324,6 +327,18 @@ function initAuth() {
   google.accounts.id.renderButton($('googleBtn'), { theme: 'outline', size: 'large', text: 'signin_with' });
   const saved = localStorage.getItem(SESSION_KEY);
   const cacheRaw = localStorage.getItem(CACHE_KEY);
+  if (saved && !cacheRaw) {
+    // جلسة جاية من موقع تاني (مالك/درجات): اتحقق منها وادخل على طول
+    sessionToken = saved;
+    backend('me').then(afterLogin).catch((e) => {
+      if (e && ['unauthorized','not_registered','disabled'].includes(e.code)) {
+        localStorage.removeItem(SESSION_KEY);
+      } else {
+        $('loginError').textContent = e.message; $('loginError').hidden = false;
+      }
+    });
+    return;
+  }
   if (saved && cacheRaw) {
     try {
       const cache = JSON.parse(cacheRaw);
@@ -356,8 +371,12 @@ initAuth();
 /* تزامن فوري للدخول والخروج بين المواقع التلاتة */
 window.addEventListener('storage', (e) => {
   if (e.key !== 'eduneers_shared_session') return;
-  const mine = localStorage.getItem('eduneers_shared_session');
-  if ((e.newValue || null) !== (mine || null)) location.reload();
-  else location.reload();
+  if ((e.oldValue || null) === (e.newValue || null)) return; // مفيش تغيير حقيقي
+  if (!e.newValue) {
+    // خروج من موقع تاني: امسح الكاش المحلي عشان ما يدخلش ببيانات قديمة
+    for (const k of ['eduneers_attendance_cache','eduneers_dashboard_cache','eduneers_grades_cache','eduneers_id_token_fallback'])
+      try { localStorage.removeItem(k); } catch (err) {}
+  }
+  location.reload();
 });
 /* eduneers_shared_session_sync */
