@@ -13,7 +13,11 @@ try {
 /* eduneers_session_migrate */
 
 /* شريط تحميل حقيقي بالحالة لحد ما يظهر تم */
-let loadTimer = null, loadPct = 0;
+let loadRaf = null, loadPct = 0, loadLast = 0;
+function loadFill(p) {
+  const f = document.getElementById('loadBarFill');
+  if (f) f.style.transform = 'scaleX(' + (p / 100) + ')';
+}
 function loadStart(text) {
   const bar = document.getElementById('loadBar');
   if (!bar) return;
@@ -21,28 +25,36 @@ function loadStart(text) {
   bar.classList.remove('done', 'fail');
   document.getElementById('loadBarText').textContent = '⏳ ' + text;
   loadPct = 8;
-  document.getElementById('loadBarFill').style.width = loadPct + '%';
-  clearInterval(loadTimer);
-  loadTimer = setInterval(() => {
-    loadPct = Math.min(90, loadPct + Math.max(1, (92 - loadPct) * 0.08));
-    document.getElementById('loadBarFill').style.width = loadPct + '%';
-  }, 220);
+  loadFill(loadPct);
+  cancelAnimationFrame(loadRaf);
+  loadLast = performance.now();
+  // requestAnimationFrame-synced (runs at the display refresh rate, e.g.
+  // 120Hz where available; no interval, no fps cap). Time-based easing so
+  // the speed is identical at 60Hz and 120Hz. Transform only, no layout.
+  const step = (now) => {
+    const dt = Math.min(100, now - loadLast);
+    loadLast = now;
+    loadPct = Math.min(90, loadPct + (92 - loadPct) * (1 - Math.pow(0.92, dt / 220)));
+    loadFill(loadPct);
+    if (loadPct < 90) loadRaf = requestAnimationFrame(step);
+  };
+  loadRaf = requestAnimationFrame(step);
 }
 function loadDone(text) {
   const bar = document.getElementById('loadBar');
   if (!bar) return;
-  clearInterval(loadTimer);
+  cancelAnimationFrame(loadRaf);
   bar.classList.add('done');
-  document.getElementById('loadBarFill').style.width = '100%';
+  loadFill(100);
   document.getElementById('loadBarText').textContent = '✅ تم — ' + text;
   setTimeout(() => { bar.hidden = true; }, 1800);
 }
 function loadFail(text) {
   const bar = document.getElementById('loadBar');
   if (!bar) return;
-  clearInterval(loadTimer);
+  cancelAnimationFrame(loadRaf);
   bar.classList.add('fail');
-  document.getElementById('loadBarFill').style.width = '100%';
+  loadFill(100);
   document.getElementById('loadBarText').textContent = '❗ ' + text;
   setTimeout(() => { bar.hidden = true; }, 3500);
 }
@@ -194,7 +206,68 @@ $('studentNumber').addEventListener('keydown', (e) => {
   if (e.key === 'Enter') mark(true);
 });
 
-function switchView(view) {
+/* Android/browser back button: undo the last in-site tap instead of
+   leaving the site. Tab changes and the sidebar push a history
+   entry; back closes the overlay first, then returns to the previous tab.
+   The first entry is seeded with replaceState (and the restored tab
+   replaces it), so back at the initial state exits normally — no trap.
+   Auth/session/backend are untouched. */
+let __backTab = 'scanner';
+let __backApplying = false;
+function __backState(tab, overlay) { return { eduneersBack: 1, tab: tab, overlay: overlay || null }; }
+function __backPush(tab, overlay) {
+  try {
+    const cur = history.state;
+    if (cur && cur.eduneersBack && cur.tab === tab && (cur.overlay || null) === (overlay || null)) return;
+    history.pushState(__backState(tab, overlay), '', location.href);
+  } catch (e) {}
+}
+function __backReplace(tab, overlay) {
+  try { history.replaceState(__backState(tab, overlay), '', location.href); } catch (e) {}
+}
+function __backTabChange(which, opts) {
+  const prev = __backTab;
+  __backTab = which;
+  if (__backApplying || (opts && opts.fromHistory)) return;
+  if (opts && opts.restore) { __backReplace(which, null); return; }
+  const cur = history.state;
+  const overlayOpen = !!(cur && cur.eduneersBack && cur.overlay);
+  if (which !== prev && !overlayOpen) __backPush(which, null);
+  else if (overlayOpen) __backReplace(which, null); // choosing from an overlay consumes its entry
+}
+function __backShowSidebar(open) {
+  const sb = document.getElementById('sidebar');
+  const ov = document.getElementById('sidebarOverlay');
+  if (sb) sb.hidden = !open;
+  if (ov) ov.hidden = !open;
+}
+function __backOpenSidebar() {
+  const sb = document.getElementById('sidebar');
+  if (!sb || !sb.hidden) return;
+  __backShowSidebar(true);
+  __backPush(__backTab, 'sidebar');
+}
+function __backCloseSidebar() {
+  const cur = history.state;
+  if (cur && cur.eduneersBack && cur.overlay === 'sidebar') history.back();
+  else __backShowSidebar(false);
+}
+window.addEventListener('popstate', (e) => {
+  const s = e.state;
+  __backApplying = true;
+  try {
+    if (s && s.eduneersBack) {
+      if (s.tab && s.tab !== __backTab) switchView(s.tab, { fromHistory: true });
+      __backShowSidebar(s.overlay === 'sidebar');
+    } else {
+      __backShowSidebar(false);
+    }
+  } finally { __backApplying = false; }
+});
+__backReplace(__backTab, null); // seed initial entry; back here exits the site
+function switchView(view, opts) {
+  if (['scanner', 'manual', 'batch', 'dashboard'].indexOf(view) < 0) view = 'scanner';
+  __backTabChange(view, opts);
   try { localStorage.setItem('eduneers_attendance_tab', view); } catch (e) {}
   document.querySelectorAll('.view-section').forEach((el) => {
     el.hidden = el.id !== 'view-' + view;
@@ -210,10 +283,10 @@ function switchView(view) {
 document.querySelectorAll('[data-view]').forEach((el) => {
   el.addEventListener('click', (e) => { e.preventDefault(); switchView(el.dataset.view); });
 });
-setTimeout(() => { const v = localStorage.getItem('eduneers_attendance_tab'); if (v && v !== 'scanner') switchView(v); }, 800);
-$('menuBtn').onclick = () => { $('sidebar').hidden = false; $('sidebarOverlay').hidden = false; };
-$('sidebarClose').onclick = () => { $('sidebar').hidden = true; $('sidebarOverlay').hidden = true; };
-$('sidebarOverlay').onclick = () => { $('sidebar').hidden = true; $('sidebarOverlay').hidden = true; };
+setTimeout(() => { const v = localStorage.getItem('eduneers_attendance_tab'); if (v && v !== 'scanner') switchView(v, { restore: true }); }, 800);
+$('menuBtn').onclick = __backOpenSidebar;
+$('sidebarClose').onclick = __backCloseSidebar;
+$('sidebarOverlay').onclick = __backCloseSidebar;
 
 let scanner = null, lastScan = '';
 async function stopScanner() {
