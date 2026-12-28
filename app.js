@@ -143,6 +143,11 @@ const CACHE_KEY = 'eduneers_attendance_cache';
 let me = null, sessionToken = null, currentGroup = null, groups = [];
 let onlineTasks = [], cancelledTasks = [], currentTask = 1;
 const log = [];
+function escapeHtml(s) {
+  return String(s == null ? '' : s).replace(/[&<>"']/g, (c) =>
+    ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+}
+
 
 async function backendRaw(action, payload = {}, idToken = null) {
   const body = { action, ...payload };
@@ -173,8 +178,15 @@ function renderTasks() {
   gb.hidden = !currentGroup;
   gb.textContent = currentGroup ? 'Group ' + currentGroup.letter : '';
   rb.hidden = !me;
-  rb.textContent = me ? me.role : '';
+  rb.textContent = me ? me.role + (me.role === 'Cadre Manager' ? ' (متابعة بس)' : '') : '';
+  // الـCadre Manager متابعة بس: أزرار التسجيل مقفولة عنده (والسيرفر بيرفض كمان).
+  const viewOnly = me && me.role === 'Cadre Manager';
+  ['presentBtn', 'absentBtn', 'batchPresentBtn', 'startCamBtn', 'studentNumber', 'batchNumbers']
+    .forEach((id) => { if ($(id)) $(id).disabled = !!viewOnly; });
   $('sideRole').textContent = me ? me.role + (currentGroup ? ' · Group ' + currentGroup.letter : '') : '';
+  // روابط داشبورد المالك/إدارة المستخدمين للإدارة بس، مش للكادر/الكوردينتور
+  const sideAdmin = $('sideAdminSection');
+  if (sideAdmin) sideAdmin.hidden = !(me && ['Owner', 'CO-Founder', 'Team Manager', 'Cadre Manager'].includes(me.role));
   $('welcomeName').textContent = me ? '— ' + me.name : '';
   const sel = $('groupSelect');
   sel.hidden = !(me && ['Owner', 'CO-Founder', 'Team Manager', 'Cadre Manager'].includes(me.role));
@@ -222,13 +234,13 @@ function renderLog() {
     : '<p class="hint">لسه مفيش حضور متسجل في التاسك ده في الشيت.</p>';
   const sheetRows = sheetStats
     ? sheetStats.students.filter((x) => x.attendance !== null).map((x) =>
-      `<div class="log-row"><span>${x.attendance > 0 ? '✅' : '❌'} ${x.name}</span>
-       <span class="code" dir="ltr">${x.code}</span><span>Task ${currentTask}</span></div>`).join('')
+      `<div class="log-row"><span>${x.attendance > 0 ? '✅' : '❌'} ${escapeHtml(x.name)}</span>
+       <span class="code" dir="ltr">${escapeHtml(x.code)}</span><span>Task ${currentTask}</span></div>`).join('')
     : '';
   $('logList').innerHTML = sheetRows ||
     (log.length ? log.map((x) =>
-      `<div class="log-row"><span>${x.present ? '✅' : '❌'} ${x.name}</span>
-       <span class="code" dir="ltr">${x.code}</span><span>Task ${x.task}</span></div>`).join('')
+      `<div class="log-row"><span>${x.present ? '✅' : '❌'} ${escapeHtml(x.name)}</span>
+       <span class="code" dir="ltr">${escapeHtml(x.code)}</span><span>Task ${x.task}</span></div>`).join('')
       : '<p class="hint">لسه مفيش حضور متسجل في التاسك ده.</p>');
 }
 
@@ -373,7 +385,7 @@ $('startCamBtn').onclick = async () => {
         return out;
       }, () => { /* مفيش كود في الفريم */ });
   } catch (e) {
-    status.textContent = '❗ مش قادر أفتح الكاميرا: ' + e.message;
+    status.textContent = '❗ مش قادر أفتح الكاميرا. اتأكد إنك سمحت للمتصفح يستخدمها وحاول تاني.';
     await stopScanner();
   }
 };
@@ -474,7 +486,15 @@ function initAuth() {
       onlineTasks = cache.onlineTasks || []; cancelledTasks = cache.cancelledTasks || [];
       if (me) {
         enterApp();
-        backend('me', {}, null, { silent: true }).then(afterLogin).catch(() => { /* الشبكة واقعة، نفضل داخلين */ });
+        backend('me', {}, null, { silent: true }).then(afterLogin).catch((e) => {
+          if (e && ['unauthorized', 'not_registered', 'disabled'].includes(e.code)) {
+            // الحساب اتوقف أو اتشال: اخرج فوراً وامسح كل الكاش.
+            for (const k of [SESSION_KEY, CACHE_KEY, 'eduneers_dashboard_cache', 'eduneers_grades_cache', 'eduneers_id_token_fallback', 'gk-auth'])
+              try { localStorage.removeItem(k); } catch (err) {}
+            location.reload();
+          }
+          /* غير كده الشبكة واقعة، نفضل داخلين بالبيانات المحلية */
+        });
         return;
       }
     } catch (e) { /* كاش بايظ */ }
