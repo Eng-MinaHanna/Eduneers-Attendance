@@ -11,9 +11,55 @@ try {
   for (const k of olds) localStorage.removeItem(k);
 } catch (e) {}
 /* eduneers_session_migrate */
+/* ثيم موحّد + روابط على نفس الاستضافة (audit 2026-12-28):
+   على Vercel الروابط تفضل Vercel (جلسة منفصلة لكل دومين)، وعلى GitHub
+   تفضل GitHub (جلسة مشتركة نفس الـorigin). نفس التاب دايماً. */
+(function () {
+  try {
+    if (/\.vercel\.app$/.test(location.hostname)) {
+      var map = { 'Eduneers-Owner': 'https://eduneers-owner.vercel.app/',
+                  'Eduneers-Grades': 'https://eduneers-grades.vercel.app/',
+                  'Eduneers-Attendance': 'https://eduneers-attendance.vercel.app/' };
+      document.querySelectorAll('a[href*="eng-minahanna.github.io/Eduneers-"]').forEach(function (a) {
+        for (var k in map) if (a.href.indexOf('/' + k + '/') !== -1) {
+          a.href = map[k] + (a.hash || ''); break;
+        }
+      });
+    }
+  } catch (e) {}
+})();
+function eduneersTheme() {
+  try {
+    return localStorage.getItem('eduneers_theme') ||
+      localStorage.getItem('eduneers_owner_theme') ||
+      localStorage.getItem('gk-theme') || null;
+  } catch (e) { return null; }
+}
+function applySharedTheme(theme, save) {
+  var dark = theme === 'dark';
+  document.documentElement.dataset.theme = dark ? 'dark' : 'light';
+  document.documentElement.setAttribute('data-bs-theme', dark ? 'dark' : 'light');
+  if (document.body) {
+    document.body.classList.toggle('dark', dark);
+    document.body.classList.toggle('dark-mode', dark);
+  }
+  var btn = document.getElementById('themeBtn');
+  if (btn) btn.textContent = dark ? '☀️' : '🌙';
+  if (save) {
+    try {
+      localStorage.setItem('eduneers_theme', dark ? 'dark' : 'light');
+      localStorage.setItem('eduneers_owner_theme', dark ? 'dark' : 'light');
+      localStorage.setItem('gk-theme', dark ? 'dark' : 'light');
+    } catch (e) {}
+  }
+}
+function toggleSharedTheme() {
+  applySharedTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark', true);
+}
+
 
 /* شريط تحميل حقيقي بالحالة لحد ما يظهر تم */
-let loadRaf = null, loadPct = 0, loadLast = 0;
+let loadRaf = null, loadPct = 0, loadLast = 0, loadActive = 0;
 function loadFill(p) {
   const f = document.getElementById('loadBarFill');
   if (f) f.style.transform = 'scaleX(' + (p / 100) + ')';
@@ -21,6 +67,7 @@ function loadFill(p) {
 function loadStart(text) {
   const bar = document.getElementById('loadBar');
   if (!bar) return;
+  loadActive++;
   bar.hidden = false;
   bar.classList.remove('done', 'fail');
   document.getElementById('loadBarText').textContent = '⏳ ' + text;
@@ -43,6 +90,8 @@ function loadStart(text) {
 function loadDone(text) {
   const bar = document.getElementById('loadBar');
   if (!bar) return;
+  loadActive = Math.max(0, loadActive - 1);
+  if (loadActive > 0) return; // لسه في طلبات شغالة، ما نظهرش تم بدري
   cancelAnimationFrame(loadRaf);
   bar.classList.add('done');
   loadFill(100);
@@ -52,6 +101,7 @@ function loadDone(text) {
 function loadFail(text) {
   const bar = document.getElementById('loadBar');
   if (!bar) return;
+  loadActive = 0;
   cancelAnimationFrame(loadRaf);
   bar.classList.add('fail');
   loadFill(100);
@@ -70,20 +120,22 @@ const LOAD_LABELS = {
   bulkSetValues: 'حفظ درجات كل الطلاب', postAnnouncement: 'نشر الإعلان',
   listAnnouncements: 'تحميل الإعلانات', logout: 'تسجيل الخروج', attendanceStats: 'تحميل أرقام الحضور',
 };
-async function backend(action, payload = {}, idToken = null) {
+async function backend(action, payload = {}, idToken = null, opts = {}) {
   const label = LOAD_LABELS[action] || action;
-  loadStart(label + '…');
+  if (!opts.silent) loadStart(label + '…');
   try {
     const out = await backendRaw(action, payload, idToken);
-    loadDone(label);
+    if (!opts.silent) loadDone(label);
     return out;
   } catch (e) {
-    loadFail(label + ': ' + e.message);
+    if (!opts.silent) loadFail(label + ': ' + e.message);
     throw e;
   }
 }
 
 'use strict';
+applySharedTheme(eduneersTheme() || 'dark', false);
+document.getElementById('themeBtn').onclick = toggleSharedTheme;
 const CFG = window.EDUNEERS_GRADES_CONFIG;
 const $ = (id) => document.getElementById(id);
 const SESSION_KEY = 'eduneers_shared_session';
@@ -134,7 +186,8 @@ function renderTasks() {
 $('taskSelect').onchange = () => { currentTask = Number($('taskSelect').value); renderTasks(); loadSheetStats(); };
 $('groupSelect').onchange = () => {
   currentGroup = groups.find((g) => g.letter === $('groupSelect').value) || null;
-  saveCache(); renderTasks();
+  try { if (currentGroup) localStorage.setItem('eduneers_attendance_group', currentGroup.letter); } catch (e) {}
+  saveCache(); renderTasks(); loadSheetStats();
 };
 
 let sheetStats = null;
@@ -354,7 +407,7 @@ function enterApp() {
   $('logoutBtn').hidden = false;
   renderTasks();
   renderLog();
-  $('studentNumber').focus();
+  if (!$('view-manual').hidden) $('studentNumber').focus();
 }
 
 async function afterLogin(data) {
@@ -363,8 +416,9 @@ async function afterLogin(data) {
   if (Array.isArray(data.cancelledTasks)) cancelledTasks = data.cancelledTasks;
   if (['Owner', 'CO-Founder', 'Team Manager', 'Cadre Manager'].includes(me.role)) {
     try {
-      groups = (await backend('listGroups')).groups;
-      currentGroup = groups.find((g) => g.sheetId) || groups[0] || null;
+      groups = (await backend('listGroups', {}, null, { silent: true })).groups;
+      currentGroup = groups.find((g) => g.letter === localStorage.getItem('eduneers_attendance_group'))
+        || groups.find((g) => g.sheetId) || groups[0] || null;
     } catch (e) { currentGroup = data.group || null; }
   } else {
     currentGroup = data.group || null;
@@ -376,8 +430,8 @@ async function afterLogin(data) {
 
 $('logoutBtn').onclick = async () => {
   try { await backend('logout'); } catch (e) { /* عادي */ }
-  localStorage.removeItem(SESSION_KEY);
-  localStorage.removeItem(CACHE_KEY);
+  for (const k of [SESSION_KEY, CACHE_KEY, 'eduneers_dashboard_cache', 'eduneers_grades_cache', 'eduneers_id_token_fallback', 'gk-auth'])
+    try { localStorage.removeItem(k); } catch (e) {}
   location.reload();
 };
 
@@ -403,7 +457,7 @@ function initAuth() {
   if (saved && !cacheRaw) {
     // جلسة جاية من موقع تاني (مالك/درجات): اتحقق منها وادخل على طول
     sessionToken = saved;
-    backend('me').then(afterLogin).catch((e) => {
+    backend('me', {}, null, { silent: true }).then(afterLogin).catch((e) => {
       if (e && ['unauthorized','not_registered','disabled'].includes(e.code)) {
         localStorage.removeItem(SESSION_KEY);
       } else {
@@ -420,7 +474,7 @@ function initAuth() {
       onlineTasks = cache.onlineTasks || []; cancelledTasks = cache.cancelledTasks || [];
       if (me) {
         enterApp();
-        backend('me').then(afterLogin).catch(() => { /* الشبكة واقعة، نفضل داخلين */ });
+        backend('me', {}, null, { silent: true }).then(afterLogin).catch(() => { /* الشبكة واقعة، نفضل داخلين */ });
         return;
       }
     } catch (e) { /* كاش بايظ */ }
@@ -447,7 +501,7 @@ window.addEventListener('storage', (e) => {
   if ((e.oldValue || null) === (e.newValue || null)) return; // مفيش تغيير حقيقي
   if (!e.newValue) {
     // خروج من موقع تاني: امسح الكاش المحلي عشان ما يدخلش ببيانات قديمة
-    for (const k of ['eduneers_attendance_cache','eduneers_dashboard_cache','eduneers_grades_cache','eduneers_id_token_fallback'])
+    for (const k of ['eduneers_attendance_cache','eduneers_dashboard_cache','eduneers_grades_cache','eduneers_id_token_fallback','gk-auth'])
       try { localStorage.removeItem(k); } catch (err) {}
   }
   location.reload();
