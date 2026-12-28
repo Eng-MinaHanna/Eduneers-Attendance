@@ -59,7 +59,7 @@ function toggleSharedTheme() {
 
 
 /* شريط تحميل حقيقي بالحالة لحد ما يظهر تم */
-let loadRaf = null, loadPct = 0, loadLast = 0, loadActive = 0;
+let loadRaf = null, loadPct = 0, loadLast = 0, loadActive = 0, loadGen = 0, loadFailText = null;
 function loadFill(p) {
   const f = document.getElementById('loadBarFill');
   if (f) f.style.transform = 'scaleX(' + (p / 100) + ')';
@@ -67,7 +67,7 @@ function loadFill(p) {
 function loadStart(text) {
   const bar = document.getElementById('loadBar');
   if (!bar) return;
-  loadActive++;
+  loadActive++; loadGen++;
   bar.hidden = false;
   bar.classList.remove('done', 'fail');
   document.getElementById('loadBarText').textContent = '⏳ ' + text;
@@ -92,21 +92,25 @@ function loadDone(text) {
   if (!bar) return;
   loadActive = Math.max(0, loadActive - 1);
   if (loadActive > 0) return; // لسه في طلبات شغالة، ما نظهرش تم بدري
+  if (loadFailText) { const f = loadFailText; loadFailText = null; loadActive = 1; loadFail(f); return; }
   cancelAnimationFrame(loadRaf);
   bar.classList.add('done');
   loadFill(100);
   document.getElementById('loadBarText').textContent = '✅ تم — ' + text;
-  setTimeout(() => { bar.hidden = true; }, 1800);
+  const gen = loadGen;
+  setTimeout(() => { if (gen === loadGen && loadActive === 0) bar.hidden = true; }, 1800);
 }
 function loadFail(text) {
   const bar = document.getElementById('loadBar');
   if (!bar) return;
-  loadActive = 0;
+  loadActive = Math.max(0, loadActive - 1);
+  if (loadActive > 0) { loadFailText = text; return; }
   cancelAnimationFrame(loadRaf);
   bar.classList.add('fail');
   loadFill(100);
   document.getElementById('loadBarText').textContent = '❗ ' + text;
-  setTimeout(() => { bar.hidden = true; }, 3500);
+  const gen = loadGen;
+  setTimeout(() => { if (gen === loadGen && loadActive === 0) bar.hidden = true; }, 3500);
 }
 const LOAD_LABELS = {
   login: 'تسجيل الدخول', me: 'التأكد من حسابك', listUsers: 'تحميل المستخدمين',
@@ -153,12 +157,17 @@ async function backendRaw(action, payload = {}, idToken = null) {
   const body = { action, ...payload };
   if (idToken) body.idToken = idToken;
   else if (sessionToken) body.sessionToken = sessionToken;
-  const res = await fetch(CFG.backendUrl, {
-    method: 'POST',
-    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-    body: JSON.stringify(body),
-  });
-  const out = await res.json();
+  let res;
+  try {
+    res = await fetch(CFG.backendUrl, {
+      method: 'POST',
+      headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+      body: JSON.stringify(body),
+    });
+  } catch (e) { throw new Error('مش قادر أوصل للـBackend. اتأكد من النت وحاول تاني.'); }
+  let out;
+  try { out = await res.json(); }
+  catch (e) { throw new Error('رد الـBackend مش مفهوم. حاول تاني.'); }
   if (!out.ok) { const err = new Error(out.message || 'حصل خطأ، جرّب تاني.'); err.code = out.error; throw err; }
   return out;
 }
@@ -195,11 +204,11 @@ function renderTasks() {
       `<option value="${g.letter}" ${currentGroup && g.letter === currentGroup.letter ? 'selected' : ''}>Group ${g.letter}${g.sheetId ? '' : ' (من غير شيت)'}</option>`).join('');
   }
 }
-$('taskSelect').onchange = () => { currentTask = Number($('taskSelect').value); renderTasks(); loadSheetStats(); };
+$('taskSelect').onchange = () => { currentTask = Number($('taskSelect').value); renderTasks(); loadSheetStats(); __pushAttSel(); };
 $('groupSelect').onchange = () => {
   currentGroup = groups.find((g) => g.letter === $('groupSelect').value) || null;
   try { if (currentGroup) localStorage.setItem('eduneers_attendance_group', currentGroup.letter); } catch (e) {}
-  saveCache(); renderTasks(); loadSheetStats();
+  saveCache(); renderTasks(); loadSheetStats(); __pushAttSel();
 };
 
 let sheetStats = null;
@@ -279,7 +288,7 @@ $('studentNumber').addEventListener('keydown', (e) => {
    Auth/session/backend are untouched. */
 let __backTab = 'scanner';
 let __backApplying = false;
-function __backState(tab, overlay) { return { eduneersBack: 1, tab: tab, overlay: overlay || null }; }
+function __backState(tab, overlay, sel) { return { eduneersBack: 1, tab: tab, overlay: overlay || null, sel: sel || null }; }
 function __backPush(tab, overlay) {
   try {
     const cur = history.state;
@@ -323,6 +332,11 @@ window.addEventListener('popstate', (e) => {
   try {
     if (s && s.eduneersBack) {
       if (s.tab && s.tab !== __backTab) switchView(s.tab, { fromHistory: true });
+        if (s.sel) { currentTask = s.sel.task;
+          if (s.sel.group) { const g = groups.find((x) => x.letter === s.sel.group);
+            if (g) { currentGroup = g; saveCache(); } }
+          renderTasks(); loadSheetStats(); }
+        if (s.overlay !== 'scanner' && typeof stopScanner === 'function') stopScanner();
       __backShowSidebar(s.overlay === 'sidebar');
     } else {
       __backShowSidebar(false);
@@ -330,6 +344,10 @@ window.addEventListener('popstate', (e) => {
   } finally { __backApplying = false; }
 });
 __backReplace(__backTab, null); // seed initial entry; back here exits the site
+function __pushAttSel() {
+  try { history.pushState(__backState(__backTab, null,
+    { task: currentTask, group: currentGroup ? currentGroup.letter : null }), '', location.href); } catch (e) {}
+}
 function switchView(view, opts) {
   if (['scanner', 'manual', 'batch', 'dashboard'].indexOf(view) < 0) view = 'scanner';
   __backTabChange(view, opts);
@@ -372,6 +390,7 @@ $('startCamBtn').onclick = async () => {
     $('startCamBtn').hidden = true;
     $('stopCamBtn').hidden = false;
     status.textContent = '📷 وجّه الكاميرا على QR الطالب…';
+    __backPush(__backTab, 'scanner');
     await scanner.start({ facingMode: 'environment' }, { fps: 10, qrbox: 240 },
       async (decoded) => {
         if (decoded === lastScan) return;
@@ -389,7 +408,11 @@ $('startCamBtn').onclick = async () => {
     await stopScanner();
   }
 };
-$('stopCamBtn').onclick = stopScanner;
+$('stopCamBtn').onclick = () => {
+  const cur = history.state;
+  if (cur && cur.eduneersBack && cur.overlay === 'scanner') history.back();
+  else stopScanner();
+};
 
 $('batchPresentBtn').onclick = async () => {
   const status = $('batchStatus');
