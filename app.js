@@ -57,11 +57,16 @@ function toggleSharedTheme() {
   applySharedTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark', true);
 }
 
-/* روابط Vercel في القائمة الجانبية حسب الدور (2026-12-28):
+/* روابط القائمة الجانبية حسب الدور والاستضافة (2026-12-30):
+   مفيش روابط من الاستضافة التانية أبداً عشان اليوزر ما يتشتتش —
+   على GitHub تظهر روابط GitHub بس (قسم الدرجات + الإدارة العليا)
+   وقسم Vercel مخفي تماماً، وعلى Vercel يظهر قسم Vercel بس
+   (نفس الوجهات حسب الدور) وأقسام GitHub مخفية.
    Cadre = الحضور بس، Coordinator = الدرجات + الحضور، وأدوار الإدارة
    (Owner / CO-Founder / Team Manager / Cadre Manager) = الكل.
-   قبل معرفة الدور القسم مخفي تماماً، ونفس التاب دايماً (من غير target). */
+   قبل معرفة الدور الأقسام مخفية تماماً، ونفس التاب دايماً (من غير target). */
 function applySidebarRole(role) {
+  var onVercel = /\.vercel\.app$/.test(location.hostname);
   var admin = ['Owner', 'CO-Founder', 'Team Manager', 'Cadre Manager'].indexOf(role) !== -1;
   var allowed = admin
     ? ['platform', 'dashboard', 'dashboard-react', 'grades', 'attendance', 'owner', 'tools', 'team-manager']
@@ -69,16 +74,16 @@ function applySidebarRole(role) {
     : role === 'Cadre' ? ['attendance'] : [];
   var section = document.getElementById('sideVercelSection');
   if (section) {
-    section.hidden = allowed.length === 0;
+    section.hidden = !onVercel || allowed.length === 0;
     section.querySelectorAll('[data-vercel-link]').forEach(function (a) {
-      a.hidden = allowed.indexOf(a.getAttribute('data-vercel-link')) === -1;
+      a.hidden = !onVercel || allowed.indexOf(a.getAttribute('data-vercel-link')) === -1;
       try { a.classList.toggle('side-current', new URL(a.href).hostname === location.hostname); } catch (e) {}
     });
   }
   var sideAdmin = document.getElementById('sideAdminSection');
-  if (sideAdmin) sideAdmin.hidden = !admin;
+  if (sideAdmin) sideAdmin.hidden = onVercel || !admin;
   var sideGrades = document.getElementById('sideGradesSection');
-  if (sideGrades) sideGrades.hidden = !(admin || role === 'Coordinator');
+  if (sideGrades) sideGrades.hidden = onVercel || !(admin || role === 'Coordinator');
   if (role) {
     var sideAttendance = document.getElementById('sideAttendanceSection');
     if (sideAttendance) sideAttendance.hidden = !(admin || role === 'Coordinator' || role === 'Cadre');
@@ -292,12 +297,22 @@ $('groupSelect').onchange = () => {
   saveCache(); renderTasks(); loadSheetStats(); __pushAttSel();
 };
 
-let sheetStats = null;
+let sheetStats = null, sheetStatsKey = null, sheetStatsSeq = 0;
+/* مبدأ المتابعة الأصلي: أرقام وقائمة الحضور من الشيت نفسه للجروب
+   والتاسك المختارين (attendanceStats)، وسجل الجلسة احتياطي بس لو
+   الشيت ما ردش. فشل مؤقت ما يمسحش أرقام معروضة لنفس الجروب/التاسك. */
 async function loadSheetStats() {
   if (!currentGroup) return;
+  const key = currentGroup.letter + ':' + currentTask;
+  const seq = ++sheetStatsSeq;
   try {
-    sheetStats = await backendRaw('attendanceStats', { letter: currentGroup.letter, task: currentTask });
-  } catch (e) { sheetStats = null; }
+    const out = await backendRaw('attendanceStats', { letter: currentGroup.letter, task: currentTask });
+    if (seq !== sheetStatsSeq) return; // رد قديم بعد تغيير جروب/تاسك
+    sheetStats = out; sheetStatsKey = key;
+  } catch (e) {
+    if (seq !== sheetStatsSeq) return;
+    if (sheetStatsKey !== key) { sheetStats = null; sheetStatsKey = null; }
+  }
   renderLog();
 }
 function renderLog() {
@@ -334,7 +349,7 @@ function renderLog() {
       : '<p class="hint">لسه مفيش حضور متسجل في التاسك ده.</p>');
 }
 
-async function mark(present, givenNumber, statusEl) {
+async function mark(present, givenNumber, statusEl, opts) {
   const status = statusEl || $('markStatus');
   const number = givenNumber != null ? String(givenNumber).trim() : $('studentNumber').value.trim();
   status.hidden = false;
@@ -347,6 +362,9 @@ async function mark(present, givenNumber, statusEl) {
     });
     log.unshift(out);
     renderLog();
+    // المتابعة من الشيت: حدّث أرقامها بعد التسجيل عشان الطالب الجديد
+    // يظهر فيها على طول (في الشامل بتتحدث مرة واحدة في الآخر).
+    if (!(opts && opts.deferStats)) loadSheetStats();
     status.textContent = (present ? '✅ اتسجل حاضر + Attitude 5: ' : '❌ اتسجل غائب + Attitude 0: ') + out.name + ' (' + out.code + ')';
     if (givenNumber == null) { $('studentNumber').value = ''; $('studentNumber').focus(); }
     return out;
@@ -509,9 +527,10 @@ $('batchPresentBtn').onclick = async () => {
   let done = 0;
   for (const n of numbers) {
     status.textContent = '⏳ بنسجل ' + (done + 1) + ' من ' + numbers.length + '…';
-    const out = await mark(true, n, status);
+    const out = await mark(true, n, status, { deferStats: true });
     if (out) done++;
   }
+  loadSheetStats();
   status.textContent = '✅ اتسجل ' + done + ' من ' + numbers.length + ' حاضر.';
   if (done === numbers.length) $('batchNumbers').value = '';
 };
@@ -525,6 +544,9 @@ function enterApp() {
   $('logoutBtn').hidden = false;
   renderTasks();
   renderLog();
+  // لو آخر تاب كان المتابعة واتفتح قبل ما الدخول يكمّل (جروب لسه
+  // مش معروف وقتها)، حمّل أرقام الشيت دلوقتي بدل ما تفضل أصفار.
+  if (!$('view-dashboard').hidden) loadSheetStats();
   if (!$('view-manual').hidden) $('studentNumber').focus();
 }
 
