@@ -297,7 +297,7 @@ $('groupSelect').onchange = () => {
   saveCache(); renderTasks(); loadSheetStats(); __pushAttSel();
 };
 
-let sheetStats = null, sheetStatsKey = null, sheetStatsSeq = 0;
+let sheetStats = null, sheetStatsKey = null, sheetStatsSeq = 0, sheetStatsLoading = false;
 /* مبدأ المتابعة الأصلي: أرقام وقائمة الحضور من الشيت نفسه للجروب
    والتاسك المختارين (attendanceStats)، وسجل الجلسة احتياطي بس لو
    الشيت ما ردش. فشل مؤقت ما يمسحش أرقام معروضة لنفس الجروب/التاسك. */
@@ -305,6 +305,8 @@ async function loadSheetStats() {
   if (!currentGroup) return;
   const key = currentGroup.letter + ':' + currentTask;
   const seq = ++sheetStatsSeq;
+  sheetStatsLoading = true;
+  renderLog(); // «جاري التحميل» بدل وميض أصفار لحد ما أرقام الشيت توصل
   try {
     const out = await backendRaw('attendanceStats', { letter: currentGroup.letter, task: currentTask });
     if (seq !== sheetStatsSeq) return; // رد قديم بعد تغيير جروب/تاسك
@@ -313,9 +315,17 @@ async function loadSheetStats() {
     if (seq !== sheetStatsSeq) return;
     if (sheetStatsKey !== key) { sheetStats = null; sheetStatsKey = null; }
   }
+  if (seq === sheetStatsSeq) sheetStatsLoading = false;
   renderLog();
 }
 function renderLog() {
+  const statsKey = currentGroup ? currentGroup.letter + ':' + currentTask : null;
+  if (sheetStatsLoading && sheetStatsKey !== statsKey && !log.length) {
+    $('kpiGrid').innerHTML = '<p class="hint">جاري تحميل بيانات الحضور…</p>';
+    $('sessionBar').innerHTML = '';
+    $('logList').innerHTML = '<p class="hint">جاري التحميل…</p>';
+    return;
+  }
   const present = sheetStats ? sheetStats.present : log.filter((x) => x.present).length;
   const absent = sheetStats ? sheetStats.absent : log.length - present;
   const recorded = sheetStats ? sheetStats.recorded : log.length;

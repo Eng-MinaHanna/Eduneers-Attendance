@@ -59,7 +59,7 @@
 <link href="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/css/bootstrap.rtl.min.css" rel="stylesheet">
 <link rel="manifest" href="manifest.json">
 <meta name="theme-color" content="#6d28d9">
-<link rel="stylesheet" href="styles.css?v=46">
+<link rel="stylesheet" href="styles.css?v=47">
 <script>/* pre-paint theme (audit C): no light flash, one default (dark) everywhere */
 (function(){var t=null;try{t=localStorage.getItem('eduneers_theme')||localStorage.getItem('eduneers_owner_theme')||localStorage.getItem('gk-theme')}catch(e){}
 if(t!=='light'&&t!=='dark')t='dark';document.documentElement.dataset.theme=t;
@@ -68,7 +68,7 @@ document.documentElement.style.background=t==='light'?'#f6f7f9':'#0e1116'})()</s
 
 <script src="https://unpkg.com/html5-qrcode"></script>
 <script src="https://accounts.google.com/gsi/client" async defer></script>
-<script src="config.js?v=46"></script>
+<script src="config.js?v=47"></script>
 </head>
 <body>
 <script>(function(){var d=document.documentElement.dataset.theme==='dark';
@@ -76,7 +76,7 @@ document.body.classList.toggle('dark',d);document.body.classList.toggle('dark-mo
 <div class="circuit-bg"></div>
 <header class="topbar">
   <div class="brand"><div class="logo">E</div>
-    <div><h1>Eduneers <span id="welcomeName"></span> <span class="badge text-bg-primary">v46</span></h1><p>منصة الحضور والدرجات</p></div>
+    <div><h1>Eduneers <span id="welcomeName"></span> <span class="badge text-bg-primary">v47</span></h1><p>منصة الحضور والدرجات</p></div>
   </div>
   <div class="top-actions">
     <select id="groupSelect" hidden></select>
@@ -129,7 +129,7 @@ document.body.classList.toggle('dark',d);document.body.classList.toggle('dark-mo
        على GitHub مخفية تماماً وروابط GitHub اللي فوق هي اللي تظهر، والعكس.
        الكادر حضور بس، الكوردينتور درجات+حضور، الإدارة الكل -->
   <div class="side-section side-vercel" id="sideVercelSection" style="--sec:#4ade80" hidden>
-    <div class="side-section-title">روابط Vercel</div>
+    <div class="side-section-title">روابط المنظومة</div>
     <a data-vercel-link="platform" href="https://eduneers-platform-mina-hannas-projects.vercel.app" hidden>منصة Eduneers</a>
     <a data-vercel-link="dashboard" href="https://eduneers-dashboard.vercel.app" hidden>داشبورد Eduneers</a>
     <a data-vercel-link="dashboard-react" href="https://eduneers-dashboard-react.vercel.app" hidden>الداش بورد React على Vercel</a>
@@ -205,20 +205,20 @@ document.body.classList.toggle('dark',d);document.body.classList.toggle('dark-mo
       <div class="dash-top">
         <div class="card">
           <h2 class="dash-title">نظرة عامة على الحضور من الشيت</h2>
-          <div id="kpiGrid" class="kpi-grid"></div>
+          <div id="kpiGrid" class="kpi-grid"><p class="hint">جاري تحميل بيانات الحضور…</p></div>
           <div id="sessionBar"></div>
         </div>
         <div class="card">
           <h2 class="dash-title">اللي اتسجل في التاسك ده</h2>
-          <div id="logList"><p class="hint">لسه ما سجلتش حد.</p></div>
+          <div id="logList"><p class="hint">جاري التحميل…</p></div>
         </div>
       </div>
     </div>
   </section>
 </main>
-<script src="app.js?v=46"></script>
+<script src="app.js?v=47"></script>
 <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
 <script defer src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.5/gsap.min.js"></script>
-<script defer src="motion.js?v=46"></script>
+<script defer src="motion.js?v=47"></script>
 </body>
 </html>
