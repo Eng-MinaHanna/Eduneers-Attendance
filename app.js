@@ -438,6 +438,7 @@ function switchView(view, opts) {
   });
   document.querySelectorAll('.tab-item').forEach((el) => {
     el.classList.toggle('active', el.dataset.view === view);
+    el.setAttribute('aria-selected', el.dataset.view === view ? 'true' : 'false');
   });
   $('sidebar').hidden = true;
   $('sidebarOverlay').hidden = true;
@@ -518,6 +519,7 @@ $('batchPresentBtn').onclick = async () => {
 function enterApp() {
   $('loginView').hidden = true;
   $('appView').hidden = false;
+  $('appTabs').hidden = false;
   $('userEmail').textContent = me.name + ' — ' + me.role;
   $('userEmail').hidden = false;
   $('logoutBtn').hidden = false;
