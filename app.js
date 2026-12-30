@@ -359,30 +359,149 @@ function renderLog() {
       : '<p class="hint">لسه مفيش حضور متسجل في التاسك ده.</p>');
 }
 
-async function mark(present, givenNumber, statusEl, opts) {
-  const status = statusEl || $('markStatus');
-  const number = givenNumber != null ? String(givenNumber).trim() : $('studentNumber').value.trim();
-  status.hidden = false;
-  if (!number) { status.textContent = '❗ اكتب رقم الطالب الأول.'; return; }
-  status.textContent = '⏳ بنسجل…';
-  try {
-    const out = await backend('markAttendance', {
-      letter: currentGroup ? currentGroup.letter : undefined,
-      task: currentTask, number, present,
-    });
-    log.unshift(out);
-    renderLog();
-    // المتابعة من الشيت: حدّث أرقامها بعد التسجيل عشان الطالب الجديد
-    // يظهر فيها على طول (في الشامل بتتحدث مرة واحدة في الآخر).
-    if (!(opts && opts.deferStats)) loadSheetStats();
-    status.textContent = (present ? '✅ اتسجل حاضر + Attitude 5: ' : '❌ اتسجل غائب + Attitude 0: ') + out.name + ' (' + out.code + ')';
-    if (givenNumber == null) { $('studentNumber').value = ''; $('studentNumber').focus(); }
-    return out;
-  } catch (e) {
-    status.textContent = '❗ ' + e.message;
-    return null;
-  }
+/* ===== طابور حضور محلي موثوق (2026-12-30) =====
+   الإدخال فوري: الرقم يتحفظ في localStorage ويتشال من الخانة على طول،
+   والإرسال للباك إند/الشيت بيتم في الخلفية واحد ورا التاني.
+   - مفيش فقد عند التحديث أو قطع النت: الطابور محفوظ وبيكمل لوحده.
+   - إعادة محاولة تلقائية بتراجع تدريجي عند فشل الشبكة، وفور رجوع النت.
+   - خطأ دائم من السيرفر (رقم غلط/تاسك ملغي...) بيقف في قائمة فاشلة
+     ظاهرة بزر إعادة/حذف، وما يعطّلش اللي بعده.
+   - تكرار نفس الطالب في نفس التاسك وهو لسه في الطابور: آخر اختيار
+     (حاضر/غائب) هو اللي يكسب، من غير ما يتسجل مرتين.
+   - الطابور مربوط بصاحبه: ما يتبعتش بجلسة مستخدم تاني. */
+const QUEUE_KEY = 'eduneers_attendance_queue_v1';
+let attQueue = [];
+try { attQueue = JSON.parse(localStorage.getItem(QUEUE_KEY) || '[]'); if (!Array.isArray(attQueue)) attQueue = []; }
+catch (e) { attQueue = []; }
+let queueSending = false, queueRetryTimer = null, queueBackoff = 3000, queueSentSinceStats = 0;
+const queueRecentSent = {}; // letter:task:number -> present (لتنبيه التكرار في نفس الجلسة)
+function queueOwner() { return me ? (me.email || me.name || '') : ''; }
+function queueSave() {
+  try { localStorage.setItem(QUEUE_KEY, JSON.stringify(attQueue)); } catch (e) {}
 }
+function queuePending() { return attQueue.filter((x) => x.status === 'pending'); }
+function queueFailedItems() { return attQueue.filter((x) => x.status === 'failed'); }
+function renderQueue() {
+  const card = $('queueCard'); if (!card) return;
+  const pend = queuePending(), fail = queueFailedItems();
+  card.hidden = attQueue.length === 0;
+  if (card.hidden) return;
+  const mine = pend.filter((x) => !x.owner || x.owner === queueOwner()).length;
+  let txt = '';
+  if (pend.length) {
+    txt = (queueSending ? '⏳ بيتبعت في الخلفية… ' : '🕐 في الانتظار… ') +
+      'لسه ' + pend.length + ' ما اتبعتش' +
+      (navigator.onLine === false ? ' (النت قاطع، هيتبعتوا لوحدهم أول ما يرجع)' : '') +
+      (mine < pend.length ? ' — منهم ' + (pend.length - mine) + ' بتوع حساب تاني، هيتبعتوا لما يدخل بحسابه' : '') +
+      '. كمّل تسجيل عادي، مفيش حاجة هتضيع.';
+  }
+  if (fail.length) txt += (txt ? ' ' : '') + '❗ ' + fail.length + ' ما اتسجلش (شوف تحت).';
+  $('queueStatus').textContent = txt;
+  $('queueRetryBtn').hidden = pend.length === 0;
+  $('queueFailed').innerHTML = fail.map((x) =>
+    '<div class="log-row"><span>❗ رقم ' + escapeHtml(x.number) + ' — Group ' + escapeHtml(x.letter) +
+    ' Task ' + x.task + ' ' + (x.present ? 'حاضر' : 'غائب') + ': ' + escapeHtml(x.error || '') + '</span>' +
+    '<button class="btn" type="button" data-qretry="' + x.id + '">إعادة</button>' +
+    '<button class="btn" type="button" data-qdel="' + x.id + '">حذف</button></div>').join('');
+  $('queueFailed').querySelectorAll('[data-qretry]').forEach((b) => {
+    b.onclick = () => {
+      const it = attQueue.find((x) => x.id === b.dataset.qretry);
+      if (it) { it.status = 'pending'; it.error = ''; it.attempts = 0; queueSave(); renderQueue(); processQueue(); }
+    };
+  });
+  $('queueFailed').querySelectorAll('[data-qdel]').forEach((b) => {
+    b.onclick = () => {
+      attQueue = attQueue.filter((x) => x.id !== b.dataset.qdel);
+      queueSave(); renderQueue();
+    };
+  });
+}
+function enqueueAttendance(present, number, statusEl) {
+  const status = statusEl || $('markStatus');
+  status.hidden = false;
+  number = String(number == null ? '' : number).trim();
+  if (!number) { status.textContent = '❗ اكتب رقم الطالب الأول.'; return null; }
+  if (!currentGroup) { status.textContent = '❗ استنى تحميل الجروب الأول.'; return null; }
+  if (me && me.role === 'Cadre Manager') { status.textContent = '❗ الـCadre Manager متابعة بس.'; return null; }
+  const letter = currentGroup.letter, task = currentTask;
+  const dup = attQueue.find((x) => x.status === 'pending' && x.letter === letter &&
+    x.task === task && String(x.number) === number);
+  if (dup) {
+    dup.present = present; dup.ts = Date.now();
+    queueSave(); renderQueue();
+    status.textContent = '↻ رقم ' + number + ' كان لسه في الطابور، حدّثناه لـ' + (present ? 'حاضر' : 'غائب') + ' — سجّل اللي بعده.';
+    return dup;
+  }
+  const item = {
+    id: Date.now().toString(36) + Math.random().toString(36).slice(2, 8),
+    letter, task, number, present, owner: queueOwner(),
+    ts: Date.now(), attempts: 0, status: 'pending', error: '',
+  };
+  attQueue.push(item);
+  queueSave(); renderQueue();
+  const already = queueRecentSent[letter + ':' + task + ':' + number];
+  status.textContent = '✅ اتحفظ رقم ' + number + ' ' + (present ? 'حاضر' : 'غائب') +
+    (already !== undefined ? ' (كان متسجل قبل كده في التاسك ده، هيتأكد تاني)' : '') +
+    ' — سجّل اللي بعده على طول.';
+  processQueue();
+  return item;
+}
+async function processQueue() {
+  if (queueSending || !sessionToken) { renderQueue(); return; }
+  const item = attQueue.find((x) => x.status === 'pending' &&
+    (!x.owner || !queueOwner() || x.owner === queueOwner()));
+  if (!item) { renderQueue(); return; }
+  queueSending = true; renderQueue();
+  try {
+    const out = await backendRaw('markAttendance', {
+      letter: item.letter, task: item.task, number: item.number, present: item.present,
+    });
+    attQueue = attQueue.filter((x) => x.id !== item.id);
+    queueRecentSent[item.letter + ':' + item.task + ':' + item.number] = item.present;
+    queueBackoff = 3000;
+    log.unshift(out);
+    queueSave();
+    queueSentSinceStats++;
+    // حدّث المتابعة من الشيت لما الطابور يفضى أو كل 5، مش مع كل طالب.
+    if (queuePending().length === 0 || queueSentSinceStats >= 5) {
+      queueSentSinceStats = 0;
+      if (currentGroup && item.letter === currentGroup.letter && item.task === currentTask) loadSheetStats();
+      else renderLog();
+    } else renderLog();
+  } catch (e) {
+    item.attempts = (item.attempts || 0) + 1;
+    if (e && e.code) {
+      // خطأ دائم من السيرفر: يقف ظاهر وما يعطّلش اللي بعده.
+      item.status = 'failed'; item.error = e.message;
+      queueSave();
+    } else {
+      // شبكة/رد مش مفهوم: يفضل في الطابور وإعادة بتراجع تدريجي.
+      queueSave();
+      clearTimeout(queueRetryTimer);
+      queueRetryTimer = setTimeout(processQueue, queueBackoff);
+      queueBackoff = Math.min(30000, queueBackoff * 2);
+      queueSending = false; renderQueue();
+      return;
+    }
+  }
+  queueSending = false; renderQueue();
+  if (queuePending().length) processQueue();
+}
+window.addEventListener('online', () => { queueBackoff = 3000; processQueue(); });
+setInterval(() => { if (queuePending().length && !queueSending) processQueue(); }, 15000);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) processQueue(); });
+
+async function mark(present, givenNumber, statusEl, opts) {
+  const number = givenNumber != null ? String(givenNumber).trim() : $('studentNumber').value.trim();
+  const item = enqueueAttendance(present, number, statusEl);
+  if (item && givenNumber == null) {
+    // الرقم يتشال فوراً والتركيز يرجع للخانة: اللي بعده على طول.
+    $('studentNumber').value = '';
+    $('studentNumber').focus();
+  }
+  return item;
+}
+
 $('presentBtn').onclick = () => mark(true);
 $('absentBtn').onclick = () => mark(false);
 $('studentNumber').addEventListener('keydown', (e) => {
@@ -510,7 +629,7 @@ $('startCamBtn').onclick = async () => {
         if (!m) { status.textContent = '❗ الكود ده مش كود طالب: ' + decoded; return; }
         const out = await mark(true, m[1], status);
         if (!$('continuousScan').checked) await stopScanner();
-        else setTimeout(() => { lastScan = ''; }, 2000);
+        else setTimeout(() => { lastScan = ''; }, 900);
         return out;
       }, () => { /* مفيش كود في الفريم */ });
   } catch (e) {
@@ -524,7 +643,7 @@ $('stopCamBtn').onclick = () => {
   else stopScanner();
 };
 
-$('batchPresentBtn').onclick = async () => {
+$('batchPresentBtn').onclick = () => {
   const status = $('batchStatus');
   const numbers = $('batchNumbers').value.split(/[\s,،]+/).map((x) => x.trim()).filter(Boolean)
     .map((raw) => {
@@ -534,16 +653,14 @@ $('batchPresentBtn').onclick = async () => {
     });
   status.hidden = false;
   if (!numbers.length) { status.textContent = '❗ اكتب أرقام الطلاب الأول.'; return; }
-  let done = 0;
-  for (const n of numbers) {
-    status.textContent = '⏳ بنسجل ' + (done + 1) + ' من ' + numbers.length + '…';
-    const out = await mark(true, n, status, { deferStats: true });
-    if (out) done++;
-  }
-  loadSheetStats();
-  status.textContent = '✅ اتسجل ' + done + ' من ' + numbers.length + ' حاضر.';
-  if (done === numbers.length) $('batchNumbers').value = '';
+  const uniq = [...new Set(numbers)];
+  let queued = 0;
+  for (const n of uniq) if (enqueueAttendance(true, n, status)) queued++;
+  $('batchNumbers').value = '';
+  status.textContent = '✅ اتحفظ ' + queued + ' طالب حاضر في الطابور وهيتبعتوا في الخلفية واحد ورا التاني' +
+    (uniq.length !== numbers.length ? ' (شيلنا ' + (numbers.length - uniq.length) + ' تكرار)' : '') + '.';
 };
+$('queueRetryBtn').onclick = () => { queueBackoff = 3000; processQueue(); };
 
 function enterApp() {
   $('loginView').hidden = true;
@@ -554,6 +671,7 @@ function enterApp() {
   $('logoutBtn').hidden = false;
   renderTasks();
   renderLog();
+  renderQueue(); processQueue(); // كمّل أي طابور محفوظ من قبل التحديث/قطع النت
   // لو آخر تاب كان المتابعة واتفتح قبل ما الدخول يكمّل (جروب لسه
   // مش معروف وقتها)، حمّل أرقام الشيت دلوقتي بدل ما تفضل أصفار.
   if (!$('view-dashboard').hidden) loadSheetStats();

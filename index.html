@@ -76,7 +76,7 @@ document.body.classList.toggle('dark',d);document.body.classList.toggle('dark-mo
 <div class="circuit-bg"></div>
 <header class="topbar">
   <div class="brand"><div class="logo">E</div>
-    <div><h1>Eduneers <span id="welcomeName"></span> <span class="badge text-bg-primary">v47</span></h1><p>منصة الحضور والدرجات</p></div>
+    <div><h1>Eduneers <span id="welcomeName"></span> <span class="badge text-bg-primary">v48</span></h1><p>منصة الحضور والدرجات</p></div>
   </div>
   <div class="top-actions">
     <select id="groupSelect" hidden></select>
@@ -161,6 +161,14 @@ document.body.classList.toggle('dark',d);document.body.classList.toggle('dark-mo
       <select id="taskSelect" class="calm-select"></select>
     </div>
 
+    <div id="queueCard" class="card" hidden>
+      <p id="queueStatus" class="hint" style="margin:0"></p>
+      <div id="queueFailed"></div>
+      <div class="actions" style="margin-top:8px">
+        <button id="queueRetryBtn" class="btn" type="button" hidden>إعادة محاولة الإرسال</button>
+      </div>
+    </div>
+
     <div id="view-scanner" class="view-section">
       <div class="card center">
         <h2 class="view-title">المسح الضوئي للحضور</h2>
@@ -178,7 +186,7 @@ document.body.classList.toggle('dark',d);document.body.classList.toggle('dark-mo
     <div id="view-manual" class="view-section" hidden>
       <div class="card center">
         <h2 class="view-title">التسجيل اليدوي السريع</h2>
-        <p class="hint">أدخل <b>رقم الطالب</b>بس، والحضور والـAttitude يترحلوا لجروبك على طول.</p>
+        <p class="hint">اكتب الرقم ودوس حاضر أو غائب، الرقم هيتشال فوراً وتسجل اللي بعده ورا بعض من غير انتظار. الإرسال بيتم في الخلفية، ولو النت قطع بيتحفظ ويتبعت لوحده.</p>
         <label class="num-label" for="studentNumber">رقم الطالب</label>
         <input id="studentNumber" type="number" min="1" inputmode="numeric" placeholder="مثال: 1 أو 20">
         <div class="actions">
@@ -192,7 +200,7 @@ document.body.classList.toggle('dark',d);document.body.classList.toggle('dark-mo
     <div id="view-batch" class="view-section" hidden>
       <div class="card">
         <h2 class="view-title">تسجيل حضور شامل</h2>
-        <p class="hint">اكتب أكواد أو أرقام الطلاب الحاضرين بأي شكل وبأي ترتيب، واحد في كل سطر، وهنسجلهم كلهم مرة واحدة.</p>
+        <p class="hint">اكتب أكواد أو أرقام الطلاب الحاضرين بأي شكل وبأي ترتيب، ودوس تسجيل: هيتحفظوا فوراً ويتبعتوا في الخلفية واحد ورا التاني.</p>
         <textarea id="batchNumbers" rows="8" placeholder="K2&#10;K10EDUR11&#10;22&#10;K5Ed"></textarea>
         <div class="actions">
           <button id="batchPresentBtn" class="btn primary big-btn" type="button">تسجيل الكل حاضر</button>
