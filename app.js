@@ -297,7 +297,7 @@ $('groupSelect').onchange = () => {
   saveCache(); renderTasks(); loadSheetStats(); __pushAttSel();
 };
 
-let sheetStats = null, sheetStatsKey = null, sheetStatsSeq = 0, sheetStatsLoading = false;
+let sheetStats = null, sheetStatsKey = null, sheetStatsSeq = 0, sheetStatsLoading = false, sheetStatsError = '';
 /* مبدأ المتابعة الأصلي: أرقام وقائمة الحضور من الشيت نفسه للجروب
    والتاسك المختارين (attendanceStats)، وسجل الجلسة احتياطي بس لو
    الشيت ما ردش. فشل مؤقت ما يمسحش أرقام معروضة لنفس الجروب/التاسك. */
@@ -305,7 +305,7 @@ async function loadSheetStats() {
   if (!currentGroup) return;
   const key = currentGroup.letter + ':' + currentTask;
   const seq = ++sheetStatsSeq;
-  sheetStatsLoading = true;
+  sheetStatsLoading = true; sheetStatsError = '';
   renderLog(); // «جاري التحميل» بدل وميض أصفار لحد ما أرقام الشيت توصل
   try {
     const out = await backendRaw('attendanceStats', { letter: currentGroup.letter, task: currentTask });
@@ -314,11 +314,24 @@ async function loadSheetStats() {
   } catch (e) {
     if (seq !== sheetStatsSeq) return;
     if (sheetStatsKey !== key) { sheetStats = null; sheetStatsKey = null; }
+    // الخطأ يظهر بدل أصفار صامتة: شيت مش مربوط/تاب ناقص/صلاحية.
+    sheetStatsError = e.message || 'مش قادر أجيب بيانات الحضور من الشيت.';
   }
   if (seq === sheetStatsSeq) sheetStatsLoading = false;
   renderLog();
 }
 function renderLog() {
+  if (!currentGroup && me) {
+    $('kpiGrid').innerHTML = '<p class="hint">❗ مش مسند ليك جروب في المنظومة، فمفيش حضور يظهر أو يتسجل. كلّم المالك يسندك لجروب من داشبورد المالك.</p>';
+    $('sessionBar').innerHTML = ''; $('logList').innerHTML = '';
+    return;
+  }
+  if (sheetStatsError && !sheetStats) {
+    $('kpiGrid').innerHTML = '<p class="hint">❗ ' + escapeHtml(sheetStatsError) + '</p>';
+    $('sessionBar').innerHTML = '';
+    $('logList').innerHTML = '<p class="hint">الأرقام مش ظاهرة لأن الشيت ما ردش — دي مش أصفار حقيقية. اتأكد إن شيت الجروب مربوط من داشبورد المالك وإن حساب الباك إند له صلاحية عليه.</p>';
+    return;
+  }
   const statsKey = currentGroup ? currentGroup.letter + ':' + currentTask : null;
   if (sheetStatsLoading && sheetStatsKey !== statsKey && !log.length) {
     $('kpiGrid').innerHTML = '<p class="hint">جاري تحميل بيانات الحضور…</p>';
@@ -421,7 +434,9 @@ function enqueueAttendance(present, number, statusEl) {
   status.hidden = false;
   number = String(number == null ? '' : number).trim();
   if (!number) { status.textContent = '❗ اكتب رقم الطالب الأول.'; return null; }
-  if (!currentGroup) { status.textContent = '❗ استنى تحميل الجروب الأول.'; return null; }
+  if (!currentGroup) { status.textContent = '❗ مش مسند ليك جروب، كلّم المالك يسندك لجروب الأول.'; return null; }
+  if (!currentGroup.sheetId) { status.textContent = '❗ شيت Group ' + currentGroup.letter + ' لسه مش مربوط، فالحضور مش هيوصل لأي مكان. اربطه من داشبورد المالك الأول.'; return null; }
+  if (!/^\d+$/.test(number)) { status.textContent = '❗ اكتب رقم الطالب بس، مثال 1 أو 20.'; return null; }
   if (me && me.role === 'Cadre Manager') { status.textContent = '❗ الـCadre Manager متابعة بس.'; return null; }
   const letter = currentGroup.letter, task = currentTask;
   const dup = attQueue.find((x) => x.status === 'pending' && x.letter === letter &&
@@ -470,7 +485,13 @@ async function processQueue() {
     } else renderLog();
   } catch (e) {
     item.attempts = (item.attempts || 0) + 1;
-    if (e && e.code) {
+    if (e && ['unauthorized', 'not_registered', 'disabled'].includes(e.code)) {
+      // الجلسة وقعت/الحساب اتوقف: العنصر يفضل في الانتظار ويتبعت بعد
+      // دخول صحيح، مش يتحول لفشل دائم محتاج إعادة يدوية.
+      item.error = e.message; queueSave(); renderQueue();
+      queueSending = false;
+      return;
+    } else if (e && e.code) {
       // خطأ دائم من السيرفر: يقف ظاهر وما يعطّلش اللي بعده.
       item.status = 'failed'; item.error = e.message;
       queueSave();
@@ -704,8 +725,20 @@ $('logoutBtn').onclick = async () => {
   if (!(window.__eduneersCentralLogout && window.__eduneersCentralLogout())) location.reload();
 };
 
+let gisInitialized = false;
 function initAuth() {
-  if (!window.google || !google.accounts) { setTimeout(initAuth, 300); return; }
+  // استرجاع الجلسة المحفوظة ما يستناش مكتبة جوجل (بطيئة/محجوبة عند
+  // بعض الشبكات): المسجل يدخل بجلسته، وزر جوجل يجهز لما المكتبة توصل.
+  if (!window.google || !google.accounts) {
+    setTimeout(initAuth, 300);
+    if (!window.__eduneersAttRestoreTried) {
+      window.__eduneersAttRestoreTried = true;
+      restoreSavedSession();
+    }
+    return;
+  }
+  if (gisInitialized) return;
+  gisInitialized = true;
   google.accounts.id.initialize({
     client_id: CFG.googleClientId,
     callback: async (resp) => {
@@ -722,6 +755,11 @@ function initAuth() {
     },
   });
   google.accounts.id.renderButton($('googleBtn'), { theme: 'outline', size: 'large', text: 'signin_with' });
+  restoreSavedSession();
+}
+function restoreSavedSession() {
+  if (window.__eduneersAttRestored) return;
+  window.__eduneersAttRestored = true;
   const saved = localStorage.getItem(SESSION_KEY);
   const cacheRaw = localStorage.getItem(CACHE_KEY);
   if (saved && !cacheRaw) {
